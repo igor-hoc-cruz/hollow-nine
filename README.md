@@ -1,0 +1,111 @@
+# Hollow Nine
+
+A first-person horror shooter for the browser, with two ways to play and three difficulty levels:
+
+- **Horde**: thousands of slow, melee-only zombies per run, up to 800 alive at once (400 on Low graphics, 1,200 on
+  High), in fifteen kinds (armoured, burning, acid-leaking, screamers that raise more, and so on) plus a boss every
+  second wave. They close in as a pack: they head for where you are going, come from more than one street, and
+  lunge when you are nearly in reach. You pick one of five agents, each with an ultimate and a choice of two
+  abilities for Q and two for E (title screen). From wave 2 each wave brings an event (supply drop, hold the
+  zone, defend the generator, rescue a survivor); points buy crowd weapons, barricades, turrets and turret
+  upgrades between waves; the last wave ends with a run to the extraction point.
+  Maps: The Depot, The Open City and The Forest are 438 m a side (the dead rise all around you there);
+  The Rail Yard and The Old Depot are the smaller ones.
+- **Defend the Wall**: a long open field. The dead start far to the north and walk straight at a low wall. Shoot
+  them down before they tear it apart; once a segment falls they pour through the gap.
+- **Classic (Containment, Deep Storage)**: eight waves of mixed enemies with a mid-run boss and a final one;
+  Deep Storage adds sealed doors and power switches.
+
+- **Skill levels**: every ability has five levels. Skill points (one to start, one per wave survived, one per
+  event won) are spent between waves; each level is stronger and recharges faster, levels 3 and 4 add an effect,
+  and level 5 is mastery: an instant ability casts a second time on its own, a lasting one is bigger and lasts
+  longer. The armoury sells training that starts an ability at level 2 in every run.
+- **Vehicles and heavy guns**: the huge maps have a truck, a fast fragile motorbike and a slow armoured car whose
+  roof gun fires on its own (E to get in: W S drive, A D steer). They run the dead over, take the blows meant
+  for you, and burn fuel; the shop and supply drops refuel and repair them. Two mounted guns stand in the base;
+  the wall has three. The guns overheat.
+- **Base and survivors**: the huge maps start inside a fenced base with a gate on each side. The dead tear the
+  fence down, the shop rebuilds it, and standing inside it between waves mends you. Survivors rescued in an
+  event (up to three) follow you and shoot.
+- **Weather**: Clear, Night, Fog, Rain or Storm, chosen on the title screen. It changes light and how far you
+  see, how fast the dead walk, how near they rise on the huge maps, and how long fire lasts in the rain.
+
+Runs pay credits for permanent unlocks in the armoury; records are kept per map and difficulty; a daily
+challenge adds two modifiers for double credits.
+Plain HTML and JavaScript, no build step. Three.js r159 is the only library (`vendor/three.min.js`, loaded locally).
+All sound is synthesised with Web Audio; all textures are drawn on canvases at start-up.
+
+## Play
+
+- **Online**: https://igor-hoc-cruz.github.io/hollow-nine/
+- **Locally: double-click `Play Hollow Nine.bat`.** It opens the game in your default browser, where the mouse is
+  locked to the game and the game goes fullscreen (both can be turned off in the pause menu). No server needed.
+- Or serve the folder with any static web server.
+
+Where the browser refuses mouse lock (an embedded preview, for example), the game switches to free-mouse mode on
+its own: move the mouse to look; at a screen edge, or outside the window, the view keeps turning; the arrow
+keys turn as well.
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| W A S D | move | Mouse left | fire |
+| Shift | sprint | Mouse right | aim down sights |
+| C | crouch (silent steps) | R | reload |
+| Space | jump | G | grenade |
+| 1 to 8, wheel | weapons | Q, E | agent abilities (E first uses a switch, a vehicle or a gun if one is in reach) |
+| V | shove (melee) | X | ultimate (charged by kills) |
+| B, mouse middle | alternate fire (pistol burst, shotgun double blast) | T | place a mine |
+| H | build a barricade ahead of you | Y | place a turret |
+| arrows | turn the view | key on each shop card (between waves) | buy from the shop |
+| F | flashlight | Esc, P | pause and settings |
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `js/ctx.js` | shared state `G` and small helpers |
+| `js/audio.js` | every sound, synthesised |
+| `js/level.js` | tile map, world geometry, colliders, navigation, ray casts |
+| `js/fx.js` | particles, decals, tracers, casings, flash lights, dust |
+| `js/player.js` | movement, collision, camera, health, flashlight |
+| `js/enemies.js` | classic enemies (models, senses, behaviour, bosses) and the instanced zombie horde |
+| `js/weapons.js` | weapon data, view models, firing, grenades, explosions |
+| `js/abilities.js` | the five agents, their abilities and ultimates |
+| `js/events.js` | horde events: supply drop, hold the zone, defend the generator, extraction |
+| `js/vehicle.js` | the truck, motorbike and armoured car, and the mounted heavy guns |
+| `js/allies.js` | rescued survivors who follow and shoot |
+| `js/pickups.js` | health, armour, ammo, grenades, weapon pickups |
+| `js/hud.js` | HUD, minimap, menus |
+| `js/main.js` | renderer, input, waves, upgrades, credits and armoury, daily challenge, settings, test hook |
+
+The maps are at the top of `js/level.js` (`ROWS` for Containment, the `grid(...)` call for Deep Storage); the
+tile legend is in the comment above them. Waves and upgrade cards are at the top of `js/main.js`, enemy stats
+at the top of `js/enemies.js`, weapon stats at the top of `js/weapons.js`.
+
+## Test hook
+
+`window.FPS` drives the game without pointer lock or real time:
+
+```js
+FPS.start();                 // new run in test mode
+FPS.step(2);                 // simulate 2 seconds, then draw one frame
+FPS.sim();                   // one 1/60 s step without drawing (long scripted runs)
+FPS.key('KeyW', true);       // hold a key
+FPS.aimAt(null, true);       // aim at the nearest enemy's weak spot
+FPS.fire(true);              // hold the trigger
+FPS.info();                  // state, wave, health, ammo, score
+FPS.G.god = true;            // ignore damage
+FPS.use();                   // throw the objective's switch when next to it
+FPS.G.settings.map = 'deepstore'; FPS.start();   // maps: 'depot', 'city', 'forest', 'wall', 'yard', 'depotOld' (horde), 'containment', 'deepstore'
+FPS.cast('q');               // agent ability: 'q', 'e' or 'x' (ultimate)
+FPS.buy(0);                  // shop item 0 to 9, while the upgrade screen is up
+FPS.build('bar');            // or 'turret': place what was bought
+FPS.levelUp('q');            // spend a skill point (upgrade screen): 'q', 'e' or 'x'
+FPS.vehicle.use();           // get in or out of a vehicle, or on or off a gun, when one is in reach
+FPS.G.settings.weather = 'storm'; FPS.start();   // 'clear', 'night', 'fog', 'rain', 'storm'
+FPS.events.start('supply');  // or 'hold', 'generator', 'rescue', 'escape'
+FPS.G.settings.loadout = { surge: { q: 1, e: 0 } };   // second Q ability for that agent (0 or 1 per slot)
+```
+
+Runs started with `FPS.start()` never save credits or records.
+

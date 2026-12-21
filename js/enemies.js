@@ -1,0 +1,1076 @@
+'use strict';
+// Enemies: models, senses, behaviour, damage, plus the boss and its projectiles.
+// Models face +z; group rotation order is YXZ so tilts stay local to the facing.
+
+const enemies = (() => {
+  const TYPES = {
+    crawler: { name: 'Crawler', hp: 45, speed: 6.4, r: 0.45, h: 0.8, headY: 0.58, headF: 0.6, headR: 0.3, score: 50, dmg: 12, stride: 2.2, skin: 0x8a7b6a },
+    husk: { name: 'Husk', hp: 95, speed: 3.7, r: 0.4, h: 1.85, headY: 1.68, headF: 0, headR: 0.25, score: 100, dmg: 7, stride: 1.6, skin: 0x5d6b58 },
+    brute: { name: 'Brute', hp: 450, speed: 2.7, r: 0.75, h: 2.4, headY: 2.2, headF: 0.2, headR: 0.34, score: 300, dmg: 28, stride: 0.9, armor: 0.55, skin: 0x6b4a42 },
+    warden: { name: 'The Warden', hp: 2800, speed: 2.3, r: 1.0, h: 3.7, headY: 2.5, headF: 0.75, headR: 0.5, score: 2500, dmg: 30, stride: 0.6, armor: 0.7, boss: true, skin: 0x3d3a44 },
+    // Round 2: a ranged acid lobber, a hunter that fears the flashlight, and a mid-run boss that breeds crawlers.
+    spitter: { name: 'Spitter', hp: 70, speed: 3.2, r: 0.45, h: 1.5, headY: 1.38, headF: 0.15, headR: 0.32, score: 150, dmg: 14, stride: 1.4, skin: 0x6f7a4a },
+    stalker: { name: 'Stalker', hp: 80, speed: 7.2, r: 0.4, h: 2.0, headY: 1.86, headF: 0, headR: 0.24, score: 200, dmg: 18, stride: 1.9, skin: 0x15121a },
+    // Round 3, horde mode: slow, melee-only zombies in huge numbers, drawn with instancing (inst).
+    zombie: { name: 'Zombie', inst: true, hp: 30, speed: 1.9, r: 0.36, h: 1.85, headY: 1.72, headF: 0, headR: 0.25, score: 10, dmg: 7, scale: 1, wide: 1, skin: 0x7d8f6c },
+    // Legless: drags itself along the floor, slower still, and easy to miss under the crowd.
+    dragger: { name: 'Dragger', inst: true, crawl: true, hp: 22, speed: 1.1, r: 0.36, h: 0.6, headY: 0.42, headF: 0.8, headR: 0.25, score: 10, dmg: 7, scale: 1, wide: 1, skin: 0x7d8f6c },
+    bloater: { name: 'Bloater', inst: true, boom: true, hp: 70, speed: 1.4, r: 0.5, h: 2.05, headY: 1.92, headF: 0, headR: 0.27, score: 30, dmg: 12, scale: 1.12, wide: 1.6, skin: 0x8fb04a },
+    hulk: { name: 'Hulk', inst: true, hp: 600, speed: 1.7, r: 0.7, h: 3.1, headY: 2.92, headF: 0, headR: 0.42, score: 150, dmg: 26, scale: 1.7, wide: 1.25, armor: 0.8, skin: 0x6a6472 },
+    titan: { name: 'The Titan', inst: true, boss: true, stomp: true, hp: 9000, speed: 1.5, r: 1.2, h: 4.7, headY: 4.45, headF: 0, headR: 0.6, score: 3000, dmg: 40, scale: 2.6, wide: 1.3, armor: 0.8, skin: 0x5a4a4a },
+    // Round 5: more kinds of dead. Still slow, still melee only; each asks for a different answer.
+    shambler: { name: 'Shambler', inst: true, hp: 75, speed: 1.3, r: 0.48, h: 1.9, headY: 1.75, headF: 0, headR: 0.27, score: 20, dmg: 10, scale: 1.04, wide: 1.5, skin: 0x8a8f6c },
+    lanky: { name: 'Lanky', inst: true, hp: 40, speed: 2.1, r: 0.34, h: 2.3, headY: 2.15, headF: 0, headR: 0.25, score: 15, dmg: 9, scale: 1.25, wide: 0.85, reach: 0.5, skin: 0x9aa27c },
+    soldier: { name: 'Dead Soldier', inst: true, hp: 60, speed: 1.9, r: 0.38, h: 1.9, headY: 1.76, headF: 0, headR: 0.26, score: 20, dmg: 9, scale: 1.03, wide: 1.1, cloth: [0.2, 0.25, 0.14], skin: 0x7d8f6c },
+    // Body armour shrugs off most of a bullet: aim for the head, or burn and blast it.
+    riot: { name: 'Riot Zombie', inst: true, hp: 80, speed: 1.7, r: 0.4, h: 1.9, headY: 1.76, headF: 0, headR: 0.27, score: 35, dmg: 10, scale: 1.03, wide: 1.2, armor: 0.3, cloth: [0.07, 0.09, 0.17], headCol: 0x1a2236, skin: 0x7d8f6c },
+    // On fire: its touch burns badly and it leaves flames where it falls.
+    burner: { name: 'Burning One', inst: true, burn: true, hp: 35, speed: 2.0, r: 0.36, h: 1.85, headY: 1.72, headF: 0, headR: 0.25, score: 25, dmg: 15, scale: 1, wide: 1, cloth: [1.5, 0.55, 0.08], skin: 0xff9a3a },
+    // Drips a trail of acid that burns anyone who walks through it.
+    leaker: { name: 'Leaker', inst: true, leak: true, hp: 55, speed: 1.5, r: 0.42, h: 1.9, headY: 1.76, headF: 0, headR: 0.26, score: 30, dmg: 9, scale: 1.05, wide: 1.3, cloth: [0.22, 0.5, 0.12], skin: 0x8ad04a },
+    // Its scream raises more dead around it and whips the ones nearby into a frenzy: kill it first.
+    screamer: { name: 'Screamer', inst: true, scream: true, hp: 45, speed: 1.6, r: 0.34, h: 1.95, headY: 1.82, headF: 0, headR: 0.25, score: 60, dmg: 8, scale: 1.08, wide: 0.8, cloth: [0.55, 0.55, 0.55], headCol: 0xaa1c1c, skin: 0xd8d8d0 },
+    // Bosses, one every second horde wave, each with its own trick.
+    butcher: { name: 'The Butcher', inst: true, boss: true, lunge: 3, hp: 3000, speed: 1.6, r: 0.9, h: 3.3, headY: 3.12, headF: 0, headR: 0.45, score: 1500, dmg: 34, scale: 1.82, wide: 1.5, armor: 0.8, cloth: [0.5, 0.08, 0.08], skin: 0x8a7a6a },
+    hive: { name: 'The Hive', inst: true, boss: true, brood: true, boom: 9, hp: 3500, speed: 1.2, r: 1.1, h: 3.6, headY: 3.4, headF: 0, headR: 0.45, score: 1800, dmg: 28, scale: 2.0, wide: 1.9, armor: 0.85, cloth: [0.3, 0.45, 0.12], skin: 0x9ab04a },
+    shepherd: { name: 'The Shepherd', inst: true, boss: true, aura: true, hp: 2800, speed: 1.5, r: 0.8, h: 3.4, headY: 3.2, headF: 0, headR: 0.42, score: 2000, dmg: 26, scale: 1.9, wide: 1, armor: 0.8, cloth: [0.12, 0.1, 0.16], headCol: 0xd8d8d0, skin: 0xb0b0b8 },
+    matron: { name: 'The Brood Mother', hp: 1000, speed: 3.8, r: 0.95, h: 1.7, headY: 1.25, headF: 1.3, headR: 0.5, score: 1200, dmg: 22, stride: 1.2, armor: 0.75, boss: true, scale: 2.1, skin: 0x7a5a5a },
+  };
+  const ICHOR = 0x3f7a2a;
+  const BOX = new THREE.BoxGeometry(1, 1, 1), ICO = new THREE.IcosahedronGeometry(1, 0);
+  const DARK = new THREE.MeshStandardMaterial({ color: 0x16181a, roughness: 0.6, metalness: 0.5, flatShading: true });
+  const GROWTH = new THREE.MeshStandardMaterial({ color: 0x2c5a1c, emissive: 0x1d4a10, roughness: 0.5, flatShading: true });
+  const EYES = {
+    crawler: new THREE.MeshBasicMaterial({ color: 0xffe14d }), husk: new THREE.MeshBasicMaterial({ color: 0xff2a2a }),
+    brute: new THREE.MeshBasicMaterial({ color: 0xff8a1a }), warden: new THREE.MeshBasicMaterial({ color: 0x7dff6a }),
+    spitter: new THREE.MeshBasicMaterial({ color: 0x9dff4a }), stalker: new THREE.MeshBasicMaterial({ color: 0xb06aff }),
+    matron: new THREE.MeshBasicMaterial({ color: 0xffe14d }),
+  };
+  const SPIT = new THREE.MeshBasicMaterial({ color: 0x9dff4a });
+
+  let scene = null, flow = null, flowT = 0, ring = null;
+  const E = { list: [], shots: [], pools: [], dying: [], booms: [], TYPES };
+  const ZMAX = 1500;                 // instance capacity: living zombies plus falling bodies
+  const zMesh = [], zNext = new Int32Array(ZMAX);
+  let zHead = null, nextCell = null, nextB = null, flowB = null, flowBT = 0, mask = null, maskT = 0;
+  E.goalB = null;   // a second target for part of the horde (the generator event): { x, z, r, hit(dmg) }
+
+  // Which kind rises next, by wave: the later the wave, the wider the mix.
+  const MIX = [
+    ['hulk', 3, 0.012], ['screamer', 4, 0.015], ['burner', 4, 0.04], ['leaker', 3, 0.04], ['riot', 3, 0.06], ['bloater', 2, 0.06],
+    ['soldier', 2, 0.08], ['lanky', 2, 0.08], ['shambler', 1, 0.08], ['dragger', 1, 0.1],
+  ];
+  E.rollType = wave => {
+    let r = Math.random();
+    for (const [type, from, chance] of MIX) { if (wave < from) continue; if (r < chance) return type; r -= chance; }
+    return 'zombie';
+  };
+
+  // ---- models ---------------------------------------------------------------
+
+  function part(g, w, h, d, mat, x, y, z) {
+    const m = new THREE.Mesh(BOX, mat);
+    m.scale.set(w, h, d); m.position.set(x, y, z); m.castShadow = true;
+    g.add(m);
+    return m;
+  }
+  // A limb hangs from a pivot at (x, y, z), so rotating the pivot swings it.
+  function limb(g, w, h, d, mat, x, y, z) {
+    const p = new THREE.Group();
+    p.position.set(x, y, z);
+    part(p, w, h, d, mat, 0, -h / 2, 0);
+    g.add(p);
+    return p;
+  }
+
+  function build(type, skin) {
+    const g = new THREE.Group(), legs = [], arms = [], eye = EYES[type];
+    let core = null;
+    g.rotation.order = 'YXZ';
+    if (type === 'crawler' || type === 'matron') {
+      if (type === 'matron') for (const [x, z] of [[0.2, -0.3], [-0.22, 0], [0.1, 0.25]]) part(g, 0.3, 0.3, 0.3, GROWTH, x, 0.72, z);   // egg sacs
+      part(g, 0.7, 0.35, 1.1, skin, 0, 0.45, 0);
+      part(g, 0.42, 0.3, 0.42, skin, 0, 0.58, 0.62);
+      part(g, 0.08, 0.06, 0.03, eye, 0.11, 0.62, 0.84); part(g, 0.08, 0.06, 0.03, eye, -0.11, 0.62, 0.84);
+      for (let i = 0; i < 3; i++) part(g, 0.08, 0.2, 0.08, DARK, 0, 0.7, -0.35 + i * 0.3);
+      for (const [x, z] of [[0.42, 0.38], [-0.42, -0.38], [-0.42, 0.38], [0.42, -0.38]]) {
+        const l = limb(g, 0.1, 0.55, 0.1, skin, x, 0.5, z);
+        l.rotation.z = x > 0 ? 0.5 : -0.5; legs.push(l);
+      }
+    } else if (type === 'spitter') {
+      legs.push(limb(g, 0.12, 0.7, 0.12, skin, 0.2, 0.7, 0), limb(g, 0.12, 0.7, 0.12, skin, -0.2, 0.7, 0));
+      part(g, 0.72, 0.62, 0.72, skin, 0, 1.0, 0);                                   // bloated body
+      core = new THREE.Mesh(ICO, eye); core.scale.setScalar(0.3); core.position.set(0, 1.38, 0.15); g.add(core);   // acid sac: weak spot
+      part(g, 0.18, 0.18, 0.4, DARK, 0, 1.0, 0.5);                                  // spout
+      part(g, 0.14, 0.14, 0.14, GROWTH, 0.3, 1.2, -0.2);
+    } else if (type === 'stalker') {
+      legs.push(limb(g, 0.12, 1.0, 0.14, skin, 0.12, 1.0, 0), limb(g, 0.12, 1.0, 0.14, skin, -0.12, 1.0, 0));
+      part(g, 0.36, 0.7, 0.22, skin, 0, 1.35, 0);
+      part(g, 0.24, 0.28, 0.24, skin, 0, 1.86, 0);
+      part(g, 0.05, 0.04, 0.03, eye, 0.06, 1.9, 0.125); part(g, 0.05, 0.04, 0.03, eye, -0.06, 1.9, 0.125);
+      for (const x of [0.26, -0.26]) { const a = limb(g, 0.1, 1.05, 0.1, skin, x, 1.66, 0); a.rotation.x = -0.55; arms.push(a); }
+      skin.transparent = true; skin.opacity = 0.16;                                  // nearly invisible until the flashlight finds it
+    } else if (type === 'husk') {
+      legs.push(limb(g, 0.17, 0.9, 0.19, DARK, 0.14, 0.9, 0), limb(g, 0.17, 0.9, 0.19, DARK, -0.14, 0.9, 0));
+      part(g, 0.52, 0.66, 0.3, skin, 0, 1.23, 0);
+      part(g, 0.56, 0.3, 0.34, DARK, 0, 1.4, 0);              // torn vest
+      part(g, 0.3, 0.3, 0.3, skin, 0, 1.7, 0);
+      part(g, 0.24, 0.07, 0.04, eye, 0, 1.73, 0.15);
+      part(g, 0.16, 0.14, 0.16, GROWTH, 0.24, 1.6, -0.05);    // infection growths
+      part(g, 0.1, 0.1, 0.1, GROWTH, -0.2, 1.1, 0.14);
+      for (const x of [0.33, -0.33]) { const a = limb(g, 0.13, 0.6, 0.13, skin, x, 1.5, 0); a.rotation.x = -1.25; arms.push(a); }
+      part(g, 0.08, 0.11, 0.62, DARK, 0.12, 1.36, 0.5);       // rifle
+    } else if (type === 'brute') {
+      legs.push(limb(g, 0.36, 1.0, 0.42, skin, 0.36, 1.0, 0), limb(g, 0.36, 1.0, 0.42, skin, -0.36, 1.0, 0));
+      part(g, 1.4, 1.1, 0.85, skin, 0, 1.55, 0);
+      part(g, 1.5, 0.35, 0.95, DARK, 0, 1.95, 0);             // shoulder plating
+      part(g, 0.42, 0.36, 0.42, skin, 0, 2.2, 0.2);
+      part(g, 0.26, 0.14, 0.04, eye, 0, 2.2, 0.42);
+      part(g, 0.3, 0.3, 0.3, GROWTH, 0.5, 1.3, 0.4);
+      for (const x of [0.92, -0.92]) arms.push(limb(g, 0.4, 1.3, 0.42, skin, x, 2.0, 0));
+    } else {
+      legs.push(limb(g, 0.6, 1.5, 0.65, skin, 0.62, 1.5, 0), limb(g, 0.6, 1.5, 0.65, skin, -0.62, 1.5, 0));
+      part(g, 2.3, 1.6, 1.25, skin, 0, 2.3, 0);
+      part(g, 2.5, 0.4, 1.4, DARK, 0, 3.0, 0);
+      core = new THREE.Mesh(ICO, eye); core.scale.setScalar(0.45); core.position.set(0, 2.5, 0.68); g.add(core);   // weak spot
+      part(g, 0.62, 0.5, 0.62, skin, 0, 3.4, 0.15);
+      for (const [x, y] of [[0.16, 3.48], [-0.16, 3.48], [0.2, 3.32], [-0.2, 3.32]]) part(g, 0.09, 0.07, 0.04, eye, x, y, 0.47);
+      for (const x of [1.5, -1.5]) arms.push(limb(g, 0.62, 2.1, 0.65, skin, x, 3.05, 0));
+      for (let i = 0; i < 4; i++) part(g, 0.2, 0.6, 0.2, DARK, -0.75 + i * 0.5, 3.35, -0.5);
+    }
+    return { g, legs, arms, core };
+  }
+
+  // ---- spawning --------------------------------------------------------------
+
+  E.init = sc => {
+    scene = sc;
+    ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40),
+      new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.visible = false;
+    scene.add(ring);
+    // Six instanced box meshes draw every zombie: torso, head, two arms, two legs.
+    const zm = new THREE.MeshLambertMaterial();
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.InstancedMesh(BOX, zm, ZMAX);
+      m.frustumCulled = false; m.count = 0;
+      m.setColorAt(0, new THREE.Color(0xffffff));
+      scene.add(m); zMesh.push(m);
+    }
+  };
+
+  E.reset = () => {
+    for (const e of E.list) if (!e.inst) { scene.remove(e.g); e.skin.dispose(); }   // zombies have no model of their own
+    for (const s of E.shots) scene.remove(s.mesh);
+    E.list.length = E.shots.length = E.pools.length = E.dying.length = E.booms.length = 0;
+    flow = null; ring.visible = false;
+    for (const m of zMesh) m.count = 0;
+  };
+
+  // A vent the player can walk to (sealed wings do not count): far away, preferably out of sight.
+  function vent() {
+    const p = player.pos, reach = level.field(level.cell(p.x, p.z));
+    const open = level.spawns.filter(s => reach[level.cell(s.x, s.z)] >= 0);
+    const far = open.filter(s => Math.hypot(s.x - p.x, s.z - p.z) > 12);
+    const hidden = far.filter(s => !level.los([s.x, 1, s.z], player.eye()));
+    return pick(hidden.length ? hidden : far.length ? far : open.length ? open : level.spawns);
+  }
+
+  E.spawn = (type, at, alerted) => {
+    const d = TYPES[type];
+    if (d.inst) return spawnZombie(type, at);
+    if (!at) at = vent();
+    const skin = new THREE.MeshStandardMaterial({ color: d.skin, roughness: 0.8, flatShading: true });
+    const hp = d.hp * G.diff.hp * (G.daily ? G.daily.ehp : 1) * (d.boss ? 1 : 1 + 0.06 * Math.max(0, G.wave.n - 1));
+    const e = Object.assign(build(type, skin), {
+      type, d, skin, hp, maxHp: hp,
+      pos: { x: at.x + rand(-0.5, 0.5), y: 0, z: at.z + rand(-0.5, 0.5) }, vx: 0, vy: 0, vz: 0, yaw: rand(6.28),
+      alert: false, mode: 'patrol', t: 0, cool: rand(0.5, 1.5), age: 0,
+      senseT: rand(0.2), sees: false, clear: false, dist: 99, dx: 0, dz: 1,
+      wx: 0, wz: 0, sp: 1, fx: 0, fz: 1,                   // wish direction, speed factor, facing
+      walk: rand(6), flash: 0, stag: 0, crouch: 0, rise: 1, phase: rand(6.28),
+      dead: false, deadT: 0, field: null, flanker: Math.random() < 0.45,
+      leap: false, bit: false, blocked: false, shots: 0, side: 1, stuckT: 0, lostT: 0,
+      summoned: 0, volT: 2, slamT: 3, lit: false, gib: false,
+    });
+    scene.add(e.g);
+    E.list.push(e);
+    if (alerted) alert(e, false);
+    return e;
+  };
+
+  E.alive = () => E.list.reduce((n, e) => n + (e.dead ? 0 : 1), 0);
+  E.hunting = () => E.list.some(e => !e.dead && e.alert);
+
+  // ---- senses ----------------------------------------------------------------
+
+  function alert(e, shout) {
+    if (e.alert || e.dead) return;
+    e.alert = true; e.mode = 'advance'; e.t = 0; e.field = null;
+    if (e.type === 'husk' && e.flanker) flank(e);
+    if (!shout) return;
+    audio[e.type](e.pos);
+    for (const o of E.list) if (!o.alert && Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < 16) alert(o, false);
+  }
+
+  // Gunfire, explosions and footsteps wake every idle enemy in range.
+  E.noise = (x, z, radius) => {
+    for (const e of E.list) if (!e.alert && Math.hypot(e.pos.x - x, e.pos.z - z) < radius) alert(e, false);
+  };
+
+  function sense(e, dt) {
+    const p = player, dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z;
+    e.dist = Math.hypot(dx, dz);
+    e.dx = dx / (e.dist || 1); e.dz = dz / (e.dist || 1);
+    // A stalker is "lit" while it stands in the flashlight cone.
+    e.lit = e.type === 'stalker' && p.lightOn && e.sees && e.dist < 20 && Math.sin(p.yaw) * e.dx + Math.cos(p.yaw) * e.dz > 0.9;
+    e.senseT -= dt;
+    if (e.senseT > 0) return;
+    e.senseT = rand(0.14, 0.24);
+    const eye = [e.pos.x, e.pos.y + e.d.h * 0.85 * (1 - e.crouch * 0.38), e.pos.z];
+    e.sees = e.dist < 45 && abilities.hidden <= 0 && level.los(eye, p.eye());
+    // "clear" also needs an open path at knee height, so nobody runs straight into a crate.
+    e.clear = e.sees && level.los([e.pos.x, 0.4, e.pos.z], [p.pos.x, p.pos.y + 0.4, p.pos.z]);
+    if (e.alert) return;
+    // The flashlight doubles how far away you are spotted; crouching shortens it.
+    const range = (p.lightOn ? 24 : 12) * lerp(1, 0.6, p.crouch);
+    const facing = Math.sin(e.yaw) * e.dx + Math.cos(e.yaw) * e.dz;
+    if ((e.sees && e.dist < range && (facing > 0.2 || e.dist < 4)) || e.age > 25) alert(e, e.age <= 25);
+  }
+
+  // ---- steering ---------------------------------------------------------------
+
+  // Walk along a distance field; false once its goal cell is reached.
+  function follow(e, f, speed = 1) {
+    const s = level.step(f, e.pos.x, e.pos.z);
+    if (!s) { e.wx = e.wz = 0; return false; }
+    const dx = s.x - e.pos.x, dz = s.z - e.pos.z, l = Math.hypot(dx, dz) || 1;
+    e.wx = e.fx = dx / l; e.wz = e.fz = dz / l; e.sp = speed;
+    return true;
+  }
+  // Toward the player: straight when the way is open, otherwise along the shared flow field.
+  function chase(e, speed = 1) {
+    if (e.clear && e.dist < 10) { e.wx = e.fx = e.dx; e.wz = e.fz = e.dz; e.sp = speed; }
+    else follow(e, flow, speed);
+  }
+  function hold(e) { e.wx = e.wz = 0; e.fx = e.dx; e.fz = e.dz; }
+
+  // Best walkable cell by score(cellCentre, distToEnemy, distToPlayer); null scores are skipped.
+  function findCell(e, score) {
+    const p = player.pos;
+    let best = -1, bs = 1e9;
+    for (let i = 0; i < level.W * level.H; i++) {
+      if (level.blocked[i]) continue;
+      const c = level.center(i), s = score(c, Math.hypot(c.x - e.pos.x, c.z - e.pos.z), Math.hypot(c.x - p.x, c.z - p.z));
+      if (s !== null && s < bs) { bs = s; best = i; }
+    }
+    return best;
+  }
+
+  // Nearest spot the player cannot see.
+  function takeCover(e) {
+    const eye = player.eye();
+    const i = findCell(e, (c, de, dp) => (de > 14 || de < 1 || dp < 5 || level.los([c.x, 1, c.z], eye) ? null : de + Math.random() * 2));
+    if (i < 0) return false;
+    e.field = level.field(i); e.mode = 'cover'; e.t = 5;
+    return true;
+  }
+
+  // A firing spot on the far side of the player from where this enemy stands.
+  function flank(e) {
+    const p = player.pos, eye = player.eye();
+    const ex = e.pos.x - p.x, ez = e.pos.z - p.z, el = Math.hypot(ex, ez) || 1;
+    const i = findCell(e, (c, de, dp) => {
+      if (dp < 6 || dp > 13) return null;
+      if (((c.x - p.x) * ex + (c.z - p.z) * ez) / (dp * el) > -0.1) return null;
+      return level.los([c.x, 1.5, c.z], eye) ? Math.random() : null;
+    });
+    if (i < 0) return false;
+    e.field = level.field(i); e.mode = 'flank'; e.t = 9;
+    return true;
+  }
+
+  function patrol(e, dt) {
+    e.t -= dt;
+    if (!e.field || e.t <= 0) {
+      // Drift toward the player's part of the facility so a wave never stalls.
+      let c = 0;
+      for (let k = 0; k < 6; k++) {
+        c = level.nearestFree((Math.random() * level.W * level.H) | 0);
+        const q = level.center(c);
+        if (Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < 20) break;
+      }
+      e.field = level.field(c); e.t = rand(5, 10);
+    }
+    follow(e, e.field, 0.45);
+  }
+
+  // ---- attacks ----------------------------------------------------------------
+
+  function shoot(e) {
+    const p = player, eye = p.eye(), k = 1 - e.crouch * 0.38;
+    const mz = [e.pos.x + Math.sin(e.yaw) * 0.6, e.pos.y + 1.36 * k, e.pos.z + Math.cos(e.yaw) * 0.6];
+    const target = [eye[0], eye[1] - 0.35, eye[2]];
+    audio.enemyShot(e.pos);
+    fx.burst(mz[0], mz[1], mz[2], { n: 3, color: 0xffb060, speed: 2, life: 0.08, size: 0.12, grav: 0 });
+    const moving = Math.hypot(p.vel.x, p.vel.z);
+    const chance = clamp(0.62 + G.diff.acc - e.dist * 0.014 - (moving > 6 ? 0.2 : moving > 2 ? 0.1 : 0) - p.crouch * 0.1, 0.12, 0.8);
+    if (level.los(mz, target) && Math.random() < chance) {
+      fx.tracer(mz, target, 0xff6a4a);
+      p.damage(e.d.dmg, e.pos);
+      return;
+    }
+    const off = 0.5 + e.dist * 0.05;
+    const d = [target[0] - mz[0] + rand(-off, off), target[1] - mz[1] + rand(-off * 0.4, off), target[2] - mz[2] + rand(-off, off)];
+    const l = Math.hypot(d[0], d[1], d[2]);
+    d[0] /= l; d[1] /= l; d[2] /= l;
+    const h = level.raycast(mz, d, 70), t = h ? h.t : 70, end = [mz[0] + d[0] * t, mz[1] + d[1] * t, mz[2] + d[2] * t];
+    fx.tracer(mz, end, 0xff6a4a);
+    if (h) {
+      fx.burst(end[0], end[1], end[2], { n: 4, color: 0xffc070, speed: 3, life: 0.25, size: 0.05 });
+      fx.decal(end[0], end[1], end[2], h.n[0], h.n[1], h.n[2], 0.16, 0x0a0a0a);
+      audio.ricochet({ x: end[0], z: end[2] });
+    }
+  }
+
+  function afterBurst(e) {
+    const r = Math.random(), hurt = e.hp < e.maxHp * 0.5;
+    if (r < (hurt ? 0.7 : 0.3) && takeCover(e)) return;
+    if (e.flanker && r > 0.5 && flank(e)) return;
+    e.mode = 'strafe'; e.side = Math.random() < 0.5 ? 1 : -1; e.t = rand(0.7, 1.5);
+  }
+
+  function spit(e) {
+    const p = player, eye = p.eye();
+    const o = [e.pos.x + Math.sin(e.yaw) * 1.1, 2.5, e.pos.z + Math.cos(e.yaw) * 1.1];
+    const lead = e.dist / 16 * 0.6;
+    const d = [eye[0] + p.vel.x * lead - o[0], eye[1] - 0.3 - o[1], eye[2] + p.vel.z * lead - o[2]], l = Math.hypot(d[0], d[1], d[2]);
+    const mesh = new THREE.Mesh(ICO, SPIT);
+    mesh.scale.setScalar(0.22); mesh.position.set(o[0], o[1], o[2]);
+    scene.add(mesh);
+    E.shots.push({ p: o, v: [d[0] / l * 16, d[1] / l * 16, d[2] / l * 16], life: 4, mesh });
+    audio.spit(e.pos);
+  }
+
+  function slam(e) {
+    const p = player;
+    audio.thud(e.pos);
+    G.shake = Math.max(G.shake, clamp(1.3 - e.dist / 14, 0.2, 1));
+    for (let a = 0; a < 6.28; a += 0.4) fx.burst(e.pos.x + Math.cos(a) * 5, 0.2, e.pos.z + Math.sin(a) * 5, { n: 3, color: 0x6a5a4a, speed: 3, life: 0.7, size: 0.3, grav: 2, up: 2 });
+    if (e.dist < 7.5 && p.onGround) { p.damage(e.d.dmg, e.pos); p.vel.y = 6; }   // jump to dodge the shockwave
+  }
+
+  // ---- behaviour per type -------------------------------------------------------
+
+  // Acid lobbed in an arc at where the player is heading; it leaves a burning pool.
+  function lob(e) {
+    const p = player, g = 12, o = [e.pos.x + Math.sin(e.yaw) * 0.7, 1.1, e.pos.z + Math.cos(e.yaw) * 0.7];
+    const T = clamp(e.dist / 11, 0.7, 1.6), tx = p.pos.x + p.vel.x * T * 0.5, tz = p.pos.z + p.vel.z * T * 0.5;
+    const mesh = new THREE.Mesh(ICO, SPIT);
+    mesh.scale.setScalar(0.18); mesh.position.set(o[0], o[1], o[2]);
+    scene.add(mesh);
+    E.shots.push({ p: o, v: [(tx - o[0]) / T, (p.pos.y + 0.2 - o[1] + 0.5 * g * T * T) / T, (tz - o[2]) / T], g, pool: true, life: 4, mesh });
+    audio.spit(e.pos);
+  }
+
+  const BRAIN = {
+    spitter(e, dt) {
+      e.t -= dt;
+      if (e.mode === 'aim') {
+        hold(e);
+        if (e.t <= 0) { lob(e); e.mode = 'advance'; e.cool = rand(1.8, 2.6); }
+      } else {
+        if (e.sees && e.dist < 7) { e.wx = -e.dx; e.wz = -e.dz; e.sp = 1; e.fx = e.dx; e.fz = e.dz; }   // too close: back away
+        else if (e.sees && e.dist < 16) hold(e);
+        else chase(e);
+        if (e.sees && e.dist < 18 && e.cool <= 0) { e.mode = 'aim'; e.t = 0.6; }
+      }
+    },
+
+    // Rushes in the dark; caught in the flashlight beam it recoils and is easier to kill.
+    stalker(e) {
+      if (e.lit) { e.wx = -e.dx; e.wz = -e.dz; e.sp = 0.3; e.fx = e.dx; e.fz = e.dz; }
+      else if (e.dist < 1.7) {
+        hold(e);
+        if (e.cool <= 0 && e.sees) { player.damage(e.d.dmg, e.pos); e.cool = 1; audio.stalker(e.pos); }
+      } else chase(e);
+    },
+
+    // The mid-run boss hunts like a huge crawler and gives birth to more of them.
+    matron(e, dt) {
+      BRAIN.crawler(e, dt);
+      e.volT -= dt;
+      if (e.volT > 0 || e.leap) return;
+      e.volT = 7;
+      if (E.list.filter(o => o.type === 'crawler' && !o.dead).length >= 6) return;
+      for (let i = 0; i < 2; i++) E.spawn('crawler', { x: e.pos.x, z: e.pos.z }, true).rise = 0.4;
+      audio.matron(e.pos);
+      fx.burst(e.pos.x, 0.8, e.pos.z, { n: 12, color: ICHOR, speed: 4, life: 0.6, size: 0.14 });
+    },
+
+    crawler(e, dt) {
+      const p = player;
+      if (e.leap) {
+        e.vy -= 20 * dt; e.pos.y += e.vy * dt;
+        if (e.pos.y <= 0) { e.pos.y = 0; e.leap = false; e.vx *= 0.3; e.vz *= 0.3; }
+        if (!e.bit && Math.hypot(p.pos.x - e.pos.x, p.pos.y + 0.5 - e.pos.y, p.pos.z - e.pos.z) < e.d.r + 0.8) { e.bit = true; p.damage(e.d.dmg, e.pos); }
+        return;
+      }
+      if (e.clear && e.dist < 7 && e.dist > 2 && e.cool <= 0) {
+        e.leap = true; e.bit = false; e.cool = rand(1.6, 2.6);
+        e.vx = e.dx * 11.5; e.vz = e.dz * 11.5; e.vy = 5.2; e.fx = e.dx; e.fz = e.dz;
+        audio.crawler(e.pos);
+      } else if (e.dist < e.d.r + 1.05) {
+        hold(e);
+        if (e.cool <= 0 && e.sees) { p.damage(e.d.dmg * 0.7, e.pos); e.cool = 0.9; }
+      } else {
+        chase(e);
+        if (e.clear && e.dist < 12) {   // weave while closing in
+          const s = Math.sin(G.time * 5 + e.phase) * 0.7;
+          e.wx -= e.dz * s; e.wz += e.dx * s;
+        }
+      }
+    },
+
+    husk(e, dt) {
+      e.t -= dt;
+      if (e.mode === 'advance') {
+        chase(e);
+        if (e.sees && e.dist < 22) { e.mode = 'aim'; e.t = rand(0.4, 0.75); }
+      } else if (e.mode === 'aim') {
+        hold(e);
+        if (!e.sees) e.mode = 'advance';
+        else if (e.t <= 0) { e.mode = 'burst'; e.shots = 3; e.t = 0; }
+      } else if (e.mode === 'burst') {
+        hold(e);
+        if (e.t <= 0) { shoot(e); e.t = 0.13; if (--e.shots <= 0) afterBurst(e); }
+      } else if (e.mode === 'strafe') {
+        e.wx = -e.dz * e.side; e.wz = e.dx * e.side; e.sp = 0.7; e.fx = e.dx; e.fz = e.dz;
+        if (e.t <= 0) { e.mode = e.sees ? 'aim' : 'advance'; e.t = rand(0.3, 0.6); }
+      } else if (e.mode === 'cover') {
+        if (!follow(e, e.field, 1.15) || e.t <= 0) { e.mode = 'hide'; e.t = rand(1.2, 2.6); }
+      } else if (e.mode === 'hide') {
+        hold(e);
+        if (e.t <= 0 || (e.sees && e.dist < 5)) e.mode = 'advance';
+      } else if (e.mode === 'flank') {
+        if (!follow(e, e.field, 1.15) || e.t <= 0 || (e.sees && e.dist < 8)) { e.mode = 'aim'; e.t = 0.3; }
+      }
+      e.crouch = approach(e.crouch, e.mode === 'hide' ? 1 : 0, dt * 5);
+    },
+
+    brute(e, dt) {
+      const p = player;
+      e.t -= dt;
+      if (e.mode === 'advance') {
+        chase(e);
+        if (e.cool <= 0 && e.dist < 2.6) { e.mode = 'swing'; e.t = 0.45; }
+        else if (e.cool <= 0 && e.clear && e.dist < 11 && e.dist > 4) { e.mode = 'windup'; e.t = 0.75; audio.brute(e.pos); }
+      } else if (e.mode === 'windup') {
+        hold(e);
+        if (e.t <= 0) { e.mode = 'charge'; e.t = 1.2; e.fx = e.dx; e.fz = e.dz; e.vx = e.dx * 13; e.vz = e.dz * 13; }
+      } else if (e.mode === 'charge') {
+        if (e.dist < e.d.r + 0.9) {
+          const l = Math.hypot(e.vx, e.vz) || 1;
+          p.damage(36, e.pos); p.vel.x += e.vx / l * 9; p.vel.z += e.vz / l * 9; p.vel.y = 4.5;
+          e.mode = 'advance'; e.cool = 2.2;
+        } else if (e.blocked) {   // ran into a wall: stunned and open to attack
+          e.mode = 'stun'; e.t = 1.3; e.vx = e.vz = 0;
+          audio.thud(e.pos); G.shake = Math.max(G.shake, clamp(1 - e.dist / 12, 0, 0.6));
+          fx.burst(e.pos.x, 1.2, e.pos.z, { n: 14, color: 0x6a6a66, speed: 4, life: 0.6, size: 0.2, grav: 6 });
+        } else if (e.t <= 0) { e.mode = 'advance'; e.cool = 1.8; }
+      } else if (e.mode === 'stun') {
+        e.wx = e.wz = 0;
+        if (e.t <= 0) { e.mode = 'advance'; e.cool = 1; }
+      } else if (e.mode === 'swing') {
+        hold(e);
+        if (e.t <= 0) { if (e.dist < 3) p.damage(e.d.dmg, e.pos); e.mode = 'advance'; e.cool = 1.3; }
+      }
+    },
+
+    warden(e, dt) {
+      e.t -= dt; e.volT -= dt; e.slamT -= dt;
+      const rage = e.hp < e.maxHp * 0.34;
+      // Calls crawlers twice: at two thirds and at one third of its health.
+      if (e.mode === 'advance' && e.summoned < 2 && e.hp < e.maxHp * (e.summoned ? 0.33 : 0.66)) {
+        e.summoned++; e.mode = 'roar'; e.t = 1.4;
+        audio.warden(e.pos); G.shake = Math.max(G.shake, 0.7);
+        hud.banner('THE WARDEN CALLS', 'crawlers incoming');
+      }
+      if (e.mode === 'advance') {
+        chase(e, rage ? 1.5 : 1);
+        if (e.slamT <= 0 && e.dist < 6.5) { e.mode = 'slam'; e.t = 1; audio.brute(e.pos); }
+        else if (e.volT <= 0 && e.sees) { e.mode = 'volley'; e.shots = rage ? 5 : 3; e.t = 0.35; }
+      } else if (e.mode === 'volley') {
+        hold(e);
+        if (e.t <= 0) { spit(e); e.t = 0.28; if (--e.shots <= 0) { e.mode = 'advance'; e.volT = rand(2.2, 3.4) * (rage ? 0.7 : 1); } }
+      } else if (e.mode === 'slam') {
+        e.wx = e.wz = 0;
+        ring.visible = true; ring.position.set(e.pos.x, 0.06, e.pos.z); ring.scale.setScalar(7.5 * (1 - clamp(e.t, 0, 1)) + 0.1);
+        if (e.t <= 0) { slam(e); ring.visible = false; e.mode = 'advance'; e.slamT = rand(4.5, 6); }
+      } else if (e.mode === 'roar') {
+        hold(e);
+        if (e.t <= 0) { for (let i = 0; i < 3 + e.summoned; i++) E.spawn('crawler', null, true); e.mode = 'advance'; }
+      }
+    },
+  };
+
+  // ---- movement, pose, death -------------------------------------------------------
+
+  function move(e, dt) {
+    const free = e.leap || e.mode === 'charge';   // committed motion: no steering
+    if (!free) {
+      const l = Math.max(1, Math.hypot(e.wx, e.wz)), sp = e.d.speed * e.sp, a = Math.min(1, 8 * dt);
+      e.vx += (e.wx / l * sp - e.vx) * a; e.vz += (e.wz / l * sp - e.vz) * a;
+    }
+    const ox = e.pos.x, oz = e.pos.z;
+    e.pos.x += e.vx * dt; e.pos.z += e.vz * dt;
+    level.resolve(e.pos, e.d.r, e.d.h);
+    const moved = Math.hypot(e.pos.x - ox, e.pos.z - oz), meant = Math.hypot(e.vx, e.vz) * dt;
+    e.blocked = free && moved < meant * 0.4;
+    if (e.leap && e.blocked) { e.vx *= 0.2; e.vz *= 0.2; }
+    // Watchdog: walking but going nowhere for a second means wedged on something, so shove sideways.
+    e.stuckT = !free && meant > 0.01 && moved < meant * 0.25 ? e.stuckT + dt : 0;
+    if (e.stuckT > 1) { const s = Math.random() < 0.5 ? 4 : -4; e.vx = -e.wz * s; e.vz = e.wx * s; e.stuckT = 0; }
+  }
+
+  function pose(e, dt) {
+    let da = Math.atan2(e.fx, e.fz) - e.yaw;
+    da = Math.atan2(Math.sin(da), Math.cos(da));
+    e.yaw += da * Math.min(1, dt * 9);
+    const sp = Math.hypot(e.vx, e.vz);
+    e.walk += sp * dt * e.d.stride;
+    const s = Math.sin(e.walk) * Math.min(1, sp / 1.5) * 0.7;
+    e.legs.forEach((l, i) => { l.rotation.x = s * (e.legs.length === 4 ? (i < 2 ? 1.2 : -1.2) : i ? -1 : 1); });
+    if (e.type === 'brute' || e.type === 'warden') {
+      const up = { windup: -2.5, slam: -2.7, swing: -2.2, charge: -1.2, roar: -3 }[e.mode] || 0;
+      e.arms.forEach((a, i) => { a.rotation.x = approach(a.rotation.x, up || (i ? s : -s) * 0.6, dt * 9); });
+    }
+    e.g.position.set(e.pos.x, e.pos.y - e.rise * e.d.h, e.pos.z);
+    e.g.rotation.set(e.leap ? -0.4 : e.mode === 'stun' ? 0.3 : e.flash > 0 ? -0.22 : 0, e.yaw, 0);   // flinch back when hit
+    const sc = e.d.scale || 1;
+    e.g.scale.set(sc, sc * (1 - e.crouch * 0.38), sc);
+    if (e.flash > 0) { e.flash -= dt; if (e.flash <= 0) e.skin.emissive.setHex(0); }
+    if (e.core) e.core.scale.setScalar((e.type === 'warden' ? 0.45 : 0.3) * (1 + Math.sin(G.time * 6) * 0.1));
+    if (e.type === 'stalker') e.skin.opacity = approach(e.skin.opacity, e.lit || e.flash > 0 ? 1 : 0.16, dt * 4);
+  }
+
+  // Returns true once the body can be removed.
+  function corpse(e, dt) {
+    e.deadT += dt;
+    const k = Math.min(1, e.deadT / 0.4), sink = Math.max(0, e.deadT - 5) * 0.5;
+    if (e.gib) { scene.remove(e.g); e.skin.dispose(); return true; }                               // blown apart: nothing left
+    if (e.type === 'crawler' || e.type === 'matron') { e.g.rotation.z = k * Math.PI; e.g.position.y = k * 0.9 * (e.d.scale || 1) - sink; }   // flips onto its back
+    else { e.g.rotation.x = -k * 1.5; e.g.position.y = k * 0.15 - sink; }                          // falls backward
+    if (e.deadT < 7.5) return false;
+    scene.remove(e.g); e.skin.dispose();
+    return true;
+  }
+
+  function kill(e, info) {
+    e.dead = true; e.deadT = 0; e.skin.emissive.setHex(0); e.skin.opacity = 1;
+    if (e.mode === 'slam') ring.visible = false;
+    const big = e.type === 'brute' || !!e.d.boss;
+    // Explosions tear the smaller ones to pieces.
+    e.gib = !!info.boom && !big;
+    if (e.gib) {
+      fx.burst(e.pos.x, e.d.h * 0.5, e.pos.z, { n: 16, color: e.d.skin, speed: 8, life: 1.6, size: 0.26, up: 3 });
+      fx.burst(e.pos.x, e.d.h * 0.5, e.pos.z, { n: 22, color: 0x2a5a1a, speed: 7, life: 1.1, size: 0.16, up: 2 });
+    }
+    audio.death(e.pos, big);
+    fx.burst(e.pos.x, e.d.h * 0.5, e.pos.z, { n: big ? 40 : 14, color: ICHOR, speed: big ? 7 : 4.5, life: 0.8, size: big ? 0.22 : 0.12 });
+    fx.decal(e.pos.x, 0, e.pos.z, 0, 1, 0, e.d.r * 4, 0x1c3a12);
+    G.onKill(e, !!info.head);
+  }
+
+  // info: { head, boom, dx, dz (push direction), x, y, z (hit point) }
+  E.damage = (e, amt, info = {}) => {
+    if (e.dead) return false;
+    const mult = info.head ? (e.d.armor ? 2 : 2.5) : info.boom ? 0.9 : e.d.armor || 1;   // armoured types: weak spot x2
+    if (abilities.over > 0) amt *= abilities.overBoost;   // a levelled Overdrive makes every hit harder
+    if (e.inst) return hurtZombie(e, amt * mult * G.mods.dmg * (e.frozen > 0 ? 1.5 : 1), info);
+    e.hp -= amt * mult * G.mods.dmg * (e.lit ? 1.5 : 1);
+    e.flash = 0.09; e.skin.emissive.setHex(info.head ? 0xaa2a10 : 0x555555);
+    if (!e.leap && e.mode !== 'charge') {
+      const l = Math.hypot(info.dx || 0, info.dz || 0) || 1, k = (info.boom ? 5 : 1.4) / (e.d.r * e.d.r * 6);
+      e.vx += (info.dx || 0) / l * k; e.vz += (info.dz || 0) / l * k;
+      if (e.d.r < 0.5) e.stag = 0.16;   // small enemies flinch
+    }
+    if (info.x !== undefined) fx.burst(info.x, info.y, info.z, { n: info.head ? 9 : 5, color: ICHOR, speed: 3.5, life: 0.5, size: 0.09 });
+    audio.flesh(e.pos);
+    alert(e, true);
+    if (e.hp <= 0) { kill(e, info); return true; }
+    if (e.type === 'husk' && Math.random() < 0.3 && (e.mode === 'advance' || e.mode === 'aim' || e.mode === 'strafe')) takeCover(e);
+    return false;
+  };
+
+  // ---- hit tests -------------------------------------------------------------------
+
+  function raySphere(o, d, cx, cy, cz, r) {
+    const x = o[0] - cx, y = o[1] - cy, z = o[2] - cz, b = x * d[0] + y * d[1] + z * d[2], disc = b * b - (x * x + y * y + z * z - r * r);
+    if (disc < 0) return null;
+    const t = -b - Math.sqrt(disc);
+    return t >= 0 ? t : null;
+  }
+  function rayBox(o, d, lo, hi) {
+    let t0 = 0, t1 = 1e9;
+    for (let a = 0; a < 3; a++) {
+      if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) return null; continue; }
+      let ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a];
+      if (ta > tb) { const tmp = ta; ta = tb; tb = tmp; }
+      if (ta > t0) t0 = ta;
+      if (tb < t1) t1 = tb;
+      if (t0 > t1) return null;
+    }
+    return t0;
+  }
+
+  // All living enemies the ray passes through before maxT, nearest first: [{ t, e, head }].
+  E.raycast = (o, d, maxT) => {
+    const hits = [];
+    for (const e of E.list) {
+      if (e.dead) continue;
+      const k = 1 - e.crouch * 0.38, r = e.d.r;
+      const th = raySphere(o, d, e.pos.x + Math.sin(e.yaw) * e.d.headF, e.pos.y + e.d.headY * k, e.pos.z + Math.cos(e.yaw) * e.d.headF, e.d.headR);
+      const tb = rayBox(o, d, [e.pos.x - r, e.pos.y, e.pos.z - r], [e.pos.x + r, e.pos.y + e.d.h * k * 0.92, e.pos.z + r]);
+      if (th === null && tb === null) continue;
+      const head = th !== null && (tb === null || th <= tb + 0.35);
+      const t = head ? th : tb;
+      if (t < maxT) hits.push({ t, e, head });
+    }
+    return hits.sort((a, b) => a.t - b.t);
+  };
+
+  // ---- horde ------------------------------------------------------------------------------
+  // Zombies are plain objects in E.list (so weapons, HUD and abilities treat them like any enemy), but they
+  // skip the per-enemy senses and models: they follow one shared flow field, collide with the tile grid,
+  // keep apart through a spatial hash, and are drawn as instances.
+
+  // Huge maps have no vents: the dead rise all around the player, 30 to 55 m out, wherever they can walk to him.
+  function ringSpot() {
+    const p = player.pos;
+    for (let k = 0; k < 16; k++) {
+      const a = rand(6.283), d = rand(G.wx.ring[0], G.wx.ring[1]), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;   // fog and night let them rise closer
+      if (x < 3 || z < 3 || x > level.W * CELL - 3 || z > level.H * CELL - 3) continue;
+      const c = level.cell(x, z);
+      if (!level.blocked[c] && (!flow || flow[c] >= 0)) return { x, z };
+    }
+    return { x: p.x, z: p.z };
+  }
+
+  function spawnZombie(type, at) {
+    const d = TYPES[type], p = player.pos;
+    // Defend the wall: far up the field (the first wave starts part of the way down, so the wait is short).
+    if (!at && level.wallZ) at = { x: rand(4, level.W * CELL - 4), z: rand(5, 18) + (G.wave.n <= 1 ? rand(0, 60) : 0) };
+    if (!at && level.big) at = ringSpot();
+    // A spot asked for by a screamer or a brood may be inside a wall or a walled-off pocket: use the ring instead.
+    if (at && flow && level.horde && !level.wallZ && flow[level.cell(at.x, at.z)] < 0) at = level.big ? ringSpot() : null;
+    if (!at) {   // the nearest of a few random breaches that are still a fair walk away
+      let bd = 1e9;
+      for (let k = 0; k < 4; k++) {
+        const s = pick(level.spawns), d = Math.hypot(s.x - p.x, s.z - p.z);
+        if (d > 22 && d < bd) { bd = d; at = s; }
+      }
+      at = at || pick(level.spawns);
+    }
+    const hp = d.hp * G.diff.hp * (G.daily ? G.daily.ehp : 1) * (d.boss ? 1 : 1 + 0.04 * Math.max(0, G.wave.n - 1));
+    const shade = rand(0.55, 1);
+    const e = {
+      type, d, inst: true, hp, maxHp: hp, s: d.scale * rand(0.93, 1.07), speed: d.speed * rand(0.8, 1.2),
+      pos: { x: at.x + rand(-0.8, 0.8), y: 0, z: at.z + rand(-0.8, 0.8) }, vx: 0, vz: 0, yaw: rand(6.28),
+      ox: rand(-0.7, 0.7), oz: rand(-0.7, 0.7),          // personal offset inside a cell, so streams do not form single files
+      cloth: d.cloth || (Math.random() < 0.2 ? [rand(0.3, 0.45), 0.06, 0.05] : [rand(0.25, 0.6) * shade, rand(0.25, 0.55) * shade, rand(0.25, 0.6) * shade]),   // some are soaked in blood
+      alt: Math.random() < 0.4,          // takes the second route, so the horde arrives from more than one street
+      ang: rand(6.283),                  // its place in the ring when the horde closes round the player
+      lost: 0, lungeT: -rand(1, 4), rage: 0, timer: rand(2, 6), shield: false, stompT: 0, slow: 0,   // stompT > 0: the Titan's foot is up
+      noArm: Math.random() < 0.18 ? (Math.random() < 0.5 ? 1 : 2) : 0,   // 1 or 2: that arm is gone
+      hunch: rand(0, 0.4), noHead: false, frozen: 0,
+      alert: true, sees: true, clear: true, lit: false, leap: false, crouch: 0, mode: 'advance',
+      dist: 99, dx: 0, dz: 1, cell: 0, cool: rand(1), stag: 0, flash: 0, hitT: 0, walk: rand(6), rise: 0.6, dead: false,
+    };
+    E.list.push(e);
+    return e;
+  }
+
+  // For every cell, the neighbour that leads toward the player (-1 where there is no way).
+  function buildNext(f = flow, second = false) {
+    const W = level.W, n = W * level.H, bl = level.blocked;
+    if (!nextCell || nextCell.length !== n) { nextCell = new Int32Array(n); nextB = new Int32Array(n).fill(-1); zHead = new Int32Array(n); }
+    const out = second ? nextB : nextCell;
+    for (let i = 0; i < n; i++) {
+      if (f[i] <= 0) { out[i] = f[i] === 0 ? i : -1; continue; }
+      let best = i, bd = f[i];
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const j = i + dx + dz * W;
+        if ((!dx && !dz) || f[j] < 0 || f[j] >= bd) continue;
+        if (dx && dz && (bl[i + dx] || bl[i + dz * W])) continue;
+        bd = f[j]; best = j;
+      }
+      out[i] = best;
+    }
+  }
+
+  // The second field: toward the generator while one is under attack; otherwise a different way to the player,
+  // found by pretending a random scatter of cells is closed.
+  function buildSecond(dt) {
+    flowBT -= dt; maskT -= dt;
+    if (flowBT > 0) return;
+    flowBT = 0.5;
+    const p = player.pos, n = level.W * level.H;
+    if (E.goalB) flowB = level.field(level.cell(E.goalB.x, E.goalB.z));
+    else {
+      if (!mask || mask.length !== n || maskT <= 0) {
+        maskT = 5;
+        mask = new Uint8Array(n);
+        for (let i = 0; i < n; i++) mask[i] = level.blocked[i] || Math.random() < 0.07 ? 1 : 0;
+      }
+      flowB = level.field(level.cell(p.x, p.z), mask);
+    }
+    buildNext(flowB, true);
+  }
+
+  function hurtZombie(e, dmg, info) {
+    if (e.shield) dmg *= 0.3;   // the Shepherd is hard to hurt while its flock stands close
+    e.hp -= dmg; e.flash = 0.08; e.hitT = 0.25;
+    const l = Math.hypot(info.dx || 0, info.dz || 0);
+    if (l > 0) { const k = (info.boom ? 4 : 1.2) / (e.d.r * 4); e.vx += info.dx / l * k; e.vz += info.dz / l * k; }
+    if (info.x !== undefined) fx.burst(info.x, info.y, info.z, { n: info.head ? 5 : 2, color: 0x7a1010, speed: 3, life: 0.4, size: 0.08 });
+    audio.flesh(e.pos);
+    if (e.hp > 0) return false;
+    e.dead = true;
+    const sk = e.d.skin;
+    if (info.boom && !e.d.boss) {   // blown apart: pieces instead of a body
+      fx.burst(e.pos.x, e.d.h * 0.5, e.pos.z, { n: 7, color: sk, speed: 7, life: 1.4, size: 0.24 * e.s, up: 3 });
+      fx.burst(e.pos.x, e.d.h * 0.5, e.pos.z, { n: 8, color: 0x6a0c0c, speed: 6, life: 0.9, size: 0.14 });
+    } else {
+      if (info.head && !e.d.boss) {   // the head comes off
+        e.noHead = true;
+        fx.burst(e.pos.x, e.d.headY, e.pos.z, { n: 1, color: sk, speed: 4, life: 1.6, size: 0.3 * e.s, up: 4 });
+        fx.burst(e.pos.x, e.d.headY, e.pos.z, { n: 6, color: 0x7a0c0c, speed: 3.5, life: 0.7, size: 0.1, up: 3 });
+      } else if (!e.noArm && Math.random() < 0.3) {   // or an arm
+        e.noArm = 1 + (Math.random() * 2 | 0);
+        fx.burst(e.pos.x, e.d.h * 0.75, e.pos.z, { n: 1, color: sk, speed: 4, life: 1.4, size: 0.22 * e.s, up: 2 });
+      }
+      E.dying.push({ e, t: 0 });
+      if (E.dying.length > 160) E.dying.shift();
+      fx.burst(e.pos.x, e.d.h * 0.55, e.pos.z, { n: e.d.boss ? 60 : 5, color: 0x6a0c0c, speed: e.d.boss ? 9 : 4, life: 0.7, size: e.d.boss ? 0.3 : 0.11 });
+    }
+    fx.blood(e.pos.x + rand(-0.3, 0.3), e.pos.z + rand(-0.3, 0.3), e.d.r * rand(2.5, 4.5));
+    if (e.frozen > 0 && abilities.shatter && !e.d.boss) E.booms.push({ x: e.pos.x, z: e.pos.z, t: 0.06, ice: true });   // Flash Freeze level 3: the frozen burst
+    if (e.d.boom) E.booms.push({ x: e.pos.x, z: e.pos.z, t: 0.12, big: e.d.boom > 1 ? e.d.boom : 0 });   // bloaters burst a moment later: chain reactions
+    if ((e.d.leak || e.d.burn) && E.pools.length < 70) E.pools.push({ x: e.pos.x, z: e.pos.z, t: 6, tick: 0, fire: !!e.d.burn });
+    if (e.d.boss) audio.death(e.pos, true);
+    G.onKill(e, !!info.head);
+    return true;
+  }
+
+  // Writes one box instance: position (x,y,z), yaw (c,s), pivot p, tilt about the pivot (ca,sa), offset l, size.
+  function box(a, k, x, y, z, c, s, px, py, pz, ca, sa, lx, ly, lz, sx, sy, sz) {
+    const o = k * 16;
+    a[o] = c * sx; a[o + 1] = 0; a[o + 2] = -s * sx; a[o + 3] = 0;
+    a[o + 4] = s * sa * sy; a[o + 5] = ca * sy; a[o + 6] = c * sa * sy; a[o + 7] = 0;
+    a[o + 8] = s * ca * sz; a[o + 9] = -sa * sz; a[o + 10] = c * ca * sz; a[o + 11] = 0;
+    a[o + 12] = x + c * px + s * pz + c * lx + s * sa * ly + s * ca * lz;
+    a[o + 13] = y + py + ca * ly - sa * lz;
+    a[o + 14] = z - s * px + c * pz - s * lx + c * sa * ly + c * ca * lz;
+    a[o + 15] = 1;
+  }
+
+  function drawZombie(k, e, tilt, sink) {
+    const M = zMesh, s = e.s, w = e.d.wide, c = Math.cos(e.yaw), sn = Math.sin(e.yaw), x = e.pos.x, y = e.pos.y - sink, z = e.pos.z;
+    const f = e.flash > 0 ? 2.2 : 1, sk = e.d.skin, cl = e.cloth, ice = e.frozen > 0 ? 0.45 : 0;
+    const sr = (sk >> 16 & 255) / 255 * f, sg = (sk >> 8 & 255) / 255 * f + ice * 0.5, sb = (sk & 255) / 255 * f + ice;
+    const hs = e.noHead ? 0 : 1, a1 = e.noArm === 1 ? 0 : 1, a2 = e.noArm === 2 ? 0 : 1;   // a missing part is drawn with no size
+    if (e.d.crawl) tilt = 1.38;                 // draggers lie forward on the floor, alive or dead, with no legs
+    if (tilt) {   // one rigid tilt about the feet: backward for a falling body, forward for a dragger
+      const ca = Math.cos(tilt), sa = Math.sin(tilt);
+      const yy = y, pz0 = e.d.crawl ? -s : 0, lg = e.d.crawl ? 0 : 1, reach = e.d.crawl ? Math.sin(e.walk) * 0.25 : 0;
+      box(M[0].instanceMatrix.array, k, x, yy, z, c, sn, 0, 0, pz0, ca, sa, 0, 1.2 * s, 0, 0.5 * s * w, 0.7 * s, 0.28 * s * w);
+      box(M[1].instanceMatrix.array, k, x, yy, z, c, sn, 0, 0, pz0, ca, sa, 0, 1.72 * s, 0, 0.28 * s * hs, 0.3 * s * hs, 0.28 * s * hs);
+      for (let i = 0; i < 2; i++) {
+        const sd = i ? -1 : 1, on = i ? a2 : a1;
+        box(M[2 + i].instanceMatrix.array, k, x, yy, z, c, sn, 0, 0, pz0, ca, sa, sd * 0.31 * s * w, (1.3 + reach * sd) * s, 0.2 * s, 0.12 * s * on, 0.12 * s * on, 0.6 * s * on);
+        box(M[4 + i].instanceMatrix.array, k, x, yy, z, c, sn, 0, 0, pz0, ca, sa, sd * 0.13 * s, 0.42 * s, 0, 0.17 * s * lg, 0.85 * s * lg, 0.19 * s * lg);
+      }
+    } else {
+      const lean = e.hunch + (e.hitT > 0 ? -e.hitT * 1.6 : 0), sw = Math.sin(e.walk) * 0.5, reach = e.cool > 0.8 ? -1.75 : -1.35 + Math.sin(e.walk * 0.5) * 0.12;
+      box(M[0].instanceMatrix.array, k, x, y, z, c, sn, 0, 1.2 * s, 0, Math.cos(lean), Math.sin(lean), 0, 0, 0, 0.5 * s * w, 0.7 * s, 0.28 * s * w);
+      box(M[1].instanceMatrix.array, k, x, y, z, c, sn, 0, 1.72 * s, (0.02 + lean * 0.5) * s, Math.cos(lean * 1.5), Math.sin(lean * 1.5), 0, 0, 0, 0.28 * s, 0.3 * s, 0.28 * s);
+      for (let i = 0; i < 2; i++) {
+        const sd = i ? -1 : 1, la = sw * sd, on = i ? a2 : a1;
+        box(M[2 + i].instanceMatrix.array, k, x, y, z, c, sn, sd * 0.31 * s * w, 1.45 * s, lean * 0.3 * s, Math.cos(reach), Math.sin(reach), 0, -0.31 * s, 0, 0.12 * s * on, 0.62 * s * on, 0.12 * s * on);
+        box(M[4 + i].instanceMatrix.array, k, x, y, z, c, sn, sd * 0.13 * s, 0.85 * s, 0, Math.cos(la), Math.sin(la), 0, -0.425 * s, 0, 0.17 * s, 0.85 * s, 0.19 * s);
+      }
+    }
+    const o = k * 3;
+    let a = M[0].instanceColor.array; a[o] = cl[0] * f; a[o + 1] = cl[1] * f; a[o + 2] = cl[2] * f;
+    for (let i = 1; i < 4; i++) { a = M[i].instanceColor.array; a[o] = sr; a[o + 1] = sg; a[o + 2] = sb; }
+    const hc = e.d.headCol;   // helmets and the like
+    if (hc) { a = M[1].instanceColor.array; a[o] = (hc >> 16 & 255) / 255 * f; a[o + 1] = (hc >> 8 & 255) / 255 * f; a[o + 2] = (hc & 255) / 255 * f; }
+    for (let i = 4; i < 6; i++) { a = M[i].instanceColor.array; a[o] = 0.09 * f; a[o + 1] = 0.09 * f; a[o + 2] = 0.11 * f; }
+  }
+
+  function updateHorde(dt) {
+    const p = player, W = level.W, bl = level.blocked, list = E.list;
+    // Drop the dead (kills only mark them, so loops elsewhere never see the list change under them).
+    let n = 0;
+    for (let i = 0; i < list.length; i++) if (!list[i].dead) list[n++] = list[i];
+    list.length = n;
+
+    zHead.fill(-1);
+    for (let i = 0; i < n; i++) {
+      const e = list[i], c = (e.pos.z / CELL | 0) * W + (e.pos.x / CELL | 0);
+      e.cell = c; zNext[i] = zHead[c]; zHead[c] = i;
+    }
+
+    const px = p.pos.x, pz = p.pos.z, reachY = p.pos.y < 1.6;
+    // Agent abilities that bend the horde: a decoy to walk to, a player it cannot see, a point that drags it in.
+    const lure = abilities.lure, hid = abilities.hidden > 0, pull = abilities.pull, gx = lure ? lure.x : px, gz = lure ? lure.z : pz;
+    const bars = level.barricades.size > 0, wallZ = level.wallZ * CELL;
+    for (let i = 0; i < n; i++) {
+      const e = list[i], r = e.d.r;
+      let dx = px - e.pos.x, dz = pz - e.pos.z;
+      const dist = Math.hypot(dx, dz) || 0.01;
+      dx /= dist; dz /= dist;
+      e.dist = dist; e.dx = dx; e.dz = dz;
+      e.cool -= dt; e.flash -= dt; e.hitT -= dt; e.frozen -= dt; e.rise = Math.max(0, e.rise - dt * 1.5);
+
+      // Steering: toward the next cell of the flow field, or straight at the player when close.
+      let wx = 0, wz = 0;
+      if (e.stag > 0) e.stag -= dt;
+      else if (hid && !lure) {   // lost the scent: shuffle about
+        wx = Math.sin(e.walk * 0.3 + e.ox * 9) * 0.4; wz = Math.cos(e.walk * 0.3 + e.oz * 9) * 0.4;
+      } else if (!p.dead) {
+        const gen = e.alt && E.goalB;                       // part of the horde goes for the generator
+        const tgx = gen ? E.goalB.x : gx, tgz = gen ? E.goalB.z : gz;
+        let nc = e.alt && nextB[e.cell] >= 0 ? nextB[e.cell] : nextCell[e.cell];
+        const hx = tgx - e.pos.x, hz = tgz - e.pos.z, hd = Math.hypot(hx, hz) || 0.01;
+        if (gen && hd < E.goalB.r + r + 0.6) { E.goalB.hit(e.d.dmg * 0.5 * dt); e.cool = 0.9; }   // clawing at the generator
+        else if (nc < 0 && wallZ && e.pos.z < wallZ) { wx = e.sideT > 0 ? e.side : e.ox * 0.12; wz = e.sideT > 0 ? 0.3 : 1; }   // no way through yet: straight at the wall (sidestepping a rock or tree in the way)
+        else if (hd < 3 || nc < 0 || nc === e.cell) { wx = hx / hd; wz = hz / hd; }
+        else if (!gen && !lure && hd < 15 && e.slow <= 0) {
+          // Close in like a pack: head for where the player is going, each from its own side, so the ring closes.
+          const lead = Math.min(1.2, hd / 5), ring = Math.min(5, hd * 0.4);
+          const ax = px + p.vel.x * lead + Math.cos(e.ang) * ring - e.pos.x, az = pz + p.vel.z * lead + Math.sin(e.ang) * ring - e.pos.z, l = Math.hypot(ax, az) || 1;
+          wx = ax / l; wz = az / l;
+        } else {
+          const tx = (nc % W + 0.5) * CELL + e.ox - e.pos.x, tz = ((nc / W | 0) + 0.5) * CELL + e.oz - e.pos.z, l = Math.hypot(tx, tz) || 1;
+          wx = tx / l; wz = tz / l;
+        }
+        // A stray with no way to the player, or left far behind on a huge map, sinks and rises again nearer.
+        e.lost = (nc < 0 && !wallZ) || (level.big && dist > 95) || e.jam > 8 ? e.lost + dt : 0;
+        if (e.lost > 5 && !gen) { const at = level.big ? ringSpot() : pick(level.spawns); e.pos.x = at.x; e.pos.z = at.z; e.vx = e.vz = 0; e.rise = 1; e.lost = 0; }
+        // A lunge when the prey is nearly in reach: a short burst, then a long recovery. Still slow overall.
+        e.lungeT -= dt;
+        if (e.lungeT < -(e.d.lunge ? 5 : 4) && dist < (e.d.lunge ? 9 : 3.2) && !hid) e.lungeT = e.d.lunge ? 1.2 : 0.6;
+      }
+      e.rage -= dt; e.slow -= dt;
+      const sp = e.speed * G.wx.speed * (e.lungeT > 0 ? (e.d.lunge || 2.3) : 1) * (e.rage > 0 ? 1.3 : 1), a = Math.min(1, 6 * dt);
+      e.vx += (wx * sp - e.vx) * a; e.vz += (wz * sp - e.vz) * a;
+      if (pull) {
+        const qx = pull.x - e.pos.x, qz = pull.z - e.pos.z, qd = Math.hypot(qx, qz);
+        if (qd < pull.r && qd > 0.6 && !e.d.boss) { e.vx += qx / qd * 34 * dt; e.vz += qz / qd * 34 * dt; }
+      }
+      const bx = e.pos.x, bz = e.pos.z;
+      e.pos.x += e.vx * dt; e.pos.z += e.vz * dt;
+
+      // Keep apart from neighbours (each pair once: only against higher indexes).
+      const cx = e.cell % W, cz = e.cell / W | 0;
+      for (let zz = cz - 1; zz <= cz + 1; zz++) for (let xx = cx - 1; xx <= cx + 1; xx++) {
+        for (let j = zHead[zz * W + xx]; j >= 0; j = zNext[j]) {
+          if (j <= i) continue;
+          const b = list[j], ex = b.pos.x - e.pos.x, ez = b.pos.z - e.pos.z, d2 = ex * ex + ez * ez, min = r + b.d.r;
+          if (d2 >= min * min || d2 < 1e-6) continue;
+          const d = Math.sqrt(d2), k = (min - d) / d * 0.5;
+          e.pos.x -= ex * k; e.pos.z -= ez * k; b.pos.x += ex * k; b.pos.z += ez * k;
+        }
+      }
+
+      // Walls and props: every blocked tile is a solid 2 m square.
+      // The giants are treated as 0.9 m wide here, or they could not pass a gap one tile wide (between two trees, say).
+      const rc = r > 0.9 ? 0.9 : r;
+      let tearing = false;
+      const x0 = (e.pos.x - rc) / CELL | 0, x1 = (e.pos.x + rc) / CELL | 0, z0 = (e.pos.z - rc) / CELL | 0, z1 = (e.pos.z + rc) / CELL | 0;
+      for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) {
+        if (!bl[tz * W + tx]) continue;
+        const lx = tx * CELL, lz = tz * CELL, qx = clamp(e.pos.x, lx, lx + CELL), qz = clamp(e.pos.z, lz, lz + CELL);
+        const ex = e.pos.x - qx, ez = e.pos.z - qz, d2 = ex * ex + ez * ez;
+        if (d2 >= rc * rc) continue;
+        if (bars && level.barricades.has(tz * W + tx)) { level.hitBarricade(tz * W + tx, e.d.dmg * 0.6 * dt); tearing = true; }   // at a barricade or the wall
+        if (d2 > 1e-8) { const d = Math.sqrt(d2), k = (rc - d) / d; e.pos.x += ex * k; e.pos.z += ez * k; }
+        else {
+          const m1 = e.pos.x - lx, m2 = lx + CELL - e.pos.x, m3 = e.pos.z - lz, m4 = lz + CELL - e.pos.z, m = Math.min(m1, m2, m3, m4);
+          if (m === m1) e.pos.x = lx - rc; else if (m === m2) e.pos.x = lx + CELL + rc; else if (m === m3) e.pos.z = lz - rc; else e.pos.z = lz + CELL + rc;
+        }
+      }
+
+      // The player: bodies block each other (the crowd shoves you a little), and a zombie in reach claws.
+      if (reachY && dist < r + 0.45) {
+        const k = r + 0.45 - dist;
+        e.pos.x -= dx * k * 0.7; e.pos.z -= dz * k * 0.7;
+        p.pos.x += dx * k * 0.3; p.pos.z += dz * k * 0.3;
+      }
+      if (!hid && reachY && dist < r + 0.85 + (e.d.reach || 0) && e.cool <= 0 && e.stag <= 0 && !p.dead) { p.damage(e.d.dmg, e.pos); e.cool = 1.05; }
+      // Pack steering walks straight at the player; if a wall stops it for a moment, go back to the path.
+      const still = Math.hypot(e.pos.x - bx, e.pos.z - bz) < sp * dt * 0.25 && (wx || wz) && dist > 4 && !tearing;
+      // On the wall field a zombie stopped by a rock or tree steps to one side for a moment, then walks on.
+      e.sideT = (e.sideT || 0) - dt;
+      if (wallZ && still) { if ((e.stopT = (e.stopT || 0) + dt) > 0.4) { e.sideT = 1.4; e.side = Math.random() < 0.5 ? -1 : 1; e.stopT = 0; } } else e.stopT = 0;
+      const jammed = still && !wallZ;
+      if (jammed) { if ((e.stuckT = (e.stuckT || 0) + dt) > 0.6) { e.slow = 2.5; e.stuckT = 0; } } else e.stuckT = 0;
+      e.jam = jammed ? (e.jam || 0) + dt : Math.max(0, (e.jam || 0) - dt * 2);   // jammed for many seconds: it will be moved (see e.lost)
+
+      // What the special kinds do.
+      const d = e.d;
+      if (d.leak || d.scream || d.brood || d.aura || d.stomp || d.burn) {
+        e.timer -= dt;
+        if (d.burn && Math.random() < 0.12) fx.burst(e.pos.x, d.h * 0.7, e.pos.z, { n: 1, color: 0xff7a1a, speed: 0.8, life: 0.4, size: 0.16, grav: -3 });
+        if (e.timer <= 0) {
+          if (d.leak) { e.timer = 2.5; if (E.pools.length < 70) E.pools.push({ x: e.pos.x, z: e.pos.z, t: 6, tick: 0 }); }
+          else if (d.scream) {
+            e.timer = 9;
+            if (dist < 45) {
+              audio.stalker(e.pos);
+              fx.burst(e.pos.x, d.headY, e.pos.z, { n: 10, color: 0xffffff, speed: 6, life: 0.4, size: 0.1, grav: 0 });
+              for (let q = 0; q < 6 && list.length < 1300; q++) E.spawn('zombie', { x: e.pos.x + rand(-4, 4), z: e.pos.z + rand(-4, 4) }).rise = 1;
+              for (let q = 0; q < n; q++) { const o = list[q]; if (Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < 20) o.rage = 6; }
+            }
+          } else if (d.brood) { e.timer = 5; for (let q = 0; q < 3 && list.length < 1300; q++) E.spawn('dragger', { x: e.pos.x + rand(-2, 2), z: e.pos.z + rand(-2, 2) }).rise = 0.5; }
+          else if (d.aura) {
+            // The Shepherd drives its flock on, and the flock shields it.
+            e.timer = 1;
+            let close = 0;
+            for (let q = 0; q < n; q++) { const o = list[q], od = Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z); if (od < 25) o.rage = 1.5; if (od < 12) close++; }
+            e.shield = close > 20;
+          } else if (d.stomp) {
+            // The Titan raises a foot (the red ring warns), then the ground jumps: be in the air when it lands.
+            if (e.stompT > 0) {
+              e.stompT = 0; e.timer = 6;
+              ring.visible = false;
+              audio.thud(e.pos); G.shake = Math.max(G.shake, clamp(1.3 - dist / 16, 0.2, 1));
+              if (dist < 9 && p.onGround && !p.dead) { p.damage(30, e.pos); p.vel.y = 6; }
+            } else if (dist < 10) { e.stompT = 1; e.timer = 1; ring.visible = true; ring.position.set(e.pos.x, 0.06, e.pos.z); ring.scale.setScalar(9); }
+            else e.timer = 0.5;
+          } else e.timer = 1;
+        }
+      }
+
+      let da = Math.atan2(wx || dx, wz || dz) - e.yaw;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      e.yaw += da * Math.min(1, dt * 6);
+      e.walk += Math.hypot(e.vx, e.vz) * dt * 2.4;
+    }
+
+    for (let i = E.pools.length - 1; i >= 0; i--) {   // acid and fire left on the ground
+      const q = E.pools[i];
+      q.t -= dt; q.tick -= dt;
+      if (q.t <= 0) { E.pools.splice(i, 1); continue; }
+      if (Math.random() < 0.3) fx.burst(q.x + rand(-1, 1), 0.05, q.z + rand(-1, 1), { n: 1, color: q.fire ? 0xff7a1a : 0x9dff4a, speed: 0.6, life: 0.5, size: q.fire ? 0.16 : 0.08, grav: -2.5 });
+      if (q.tick <= 0 && p.pos.y < 0.5 && Math.hypot(px - q.x, pz - q.z) < 1.5) { p.damage(5, q); q.tick = 0.5; }
+    }
+    for (let i = E.booms.length - 1; i >= 0; i--) {
+      const b = E.booms[i];
+      b.t -= dt;
+      if (b.t > 0) continue;
+      E.booms.splice(i, 1);
+      fx.burst(b.x, 1, b.z, { n: 14, color: 0x8fb04a, speed: 6, life: 0.6, size: 0.16 });
+      if (b.ice) { fx.burst(b.x, 1, b.z, { n: 10, color: 0xeaf6ff, speed: 7, life: 0.5, size: 0.12 }); G.explode(b.x, 0.8, b.z, 3.6, 80, true); continue; }
+      if (b.big) G.explode(b.x, 1, b.z, b.big, 320, 0.35);   // a boss going up
+      else G.explode(b.x, 0.8, b.z, 4.6, 140, 0.35);         // strong enough to set off the next bloater; mild on the player
+    }
+
+    // Draw: the living, then bodies still falling or sinking.
+    let k = 0;
+    for (let i = 0; i < list.length && k < ZMAX; i++) { const e = list[i]; if (!e.dead) drawZombie(k++, e, 0, e.rise * e.d.h); }
+    for (let i = E.dying.length - 1; i >= 0; i--) {
+      const d = E.dying[i];
+      d.t += dt;
+      if (d.t > 2.4) { E.dying.splice(i, 1); continue; }
+      d.e.flash = 0;
+      if (k < ZMAX) drawZombie(k++, d.e, -Math.min(1, d.t / 0.35) * 1.5 - 0.001, Math.max(0, d.t - 1.2) * 0.5 - Math.min(1, d.t / 0.35) * 0.15);
+    }
+    for (const m of zMesh) { m.count = k; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+  }
+
+  // ---- frame update --------------------------------------------------------------------
+
+  E.update = dt => {
+    const p = player;
+    flowT -= dt;
+    if (flowT <= 0 || !flow) {
+      const goal = abilities.lure || p.pos;   // a decoy pulls the whole field toward itself
+      flowT = 0.25; flow = level.field(level.cell(goal.x, goal.z));
+      if (level.horde) buildNext();
+    }
+    if (level.horde) { buildSecond(dt); updateHorde(dt); return; }
+
+    for (let i = E.list.length - 1; i >= 0; i--) {
+      const e = E.list[i];
+      if (e.dead) { if (corpse(e, dt)) E.list.splice(i, 1); continue; }
+      e.age += dt; e.cool -= dt; e.rise = Math.max(0, e.rise - dt * 2);
+      sense(e, dt);
+      // Last resort against a stalled wave: a hunter that has not seen the player for 45 s crawls back into
+      // the vents and comes out of another one.
+      e.lostT = e.alert && !e.sees && !p.dead ? e.lostT + dt : 0;
+      if (e.lostT > 45 && !e.d.boss) {
+        const at = vent();
+        Object.assign(e.pos, { x: at.x, y: 0, z: at.z });
+        Object.assign(e, { lostT: 0, rise: 1, vx: 0, vz: 0, leap: false, mode: 'advance', field: null });
+      }
+      const committed = e.leap || e.mode === 'charge';
+      if (e.stag > 0 && !committed) { e.stag -= dt; e.wx = e.wz = 0; }
+      else if (p.dead && !committed) { e.wx = e.wz = 0; }
+      else if (!e.alert) patrol(e, dt);
+      else BRAIN[e.type](e, dt);
+      move(e, dt);
+      pose(e, dt);
+    }
+
+    // Keep bodies from overlapping each other and the player.
+    const L = E.list;
+    for (let i = 0; i < L.length; i++) {
+      const a = L[i];
+      if (a.dead) continue;
+      for (let j = i + 1; j < L.length; j++) {
+        const b = L[j];
+        if (b.dead) continue;
+        const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz) || 0.01, min = a.d.r + b.d.r;
+        if (d < min) { const k = (min - d) / d * 0.5; a.pos.x -= dx * k; a.pos.z -= dz * k; b.pos.x += dx * k; b.pos.z += dz * k; }
+      }
+      const dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 0.01, min = a.d.r + 0.35;
+      if (d < min && !a.leap && Math.abs(p.pos.y - a.pos.y) < a.d.h) { a.pos.x += dx / d * (min - d); a.pos.z += dz / d * (min - d); }
+    }
+
+    // Acid pools burn whoever stands in them.
+    for (let i = E.pools.length - 1; i >= 0; i--) {
+      const q = E.pools[i];
+      q.t -= dt; q.tick -= dt;
+      if (q.t <= 0) { E.pools.splice(i, 1); continue; }
+      if (Math.random() < 0.25) fx.burst(q.x + rand(-1, 1), 0.05, q.z + rand(-1, 1), { n: 1, color: 0x9dff4a, speed: 0.6, life: 0.5, size: 0.07, grav: -2 });
+      if (q.tick <= 0 && p.pos.y < 0.5 && Math.hypot(p.pos.x - q.x, p.pos.z - q.z) < 1.6) { p.damage(5, q); q.tick = 0.5; }
+    }
+
+    // Enemy projectiles: the Warden's straight bolts and the spitter's arcs.
+    for (let i = E.shots.length - 1; i >= 0; i--) {
+      const s = E.shots[i];
+      if (s.g) s.v[1] -= s.g * dt;
+      const sp = Math.hypot(s.v[0], s.v[1], s.v[2]), d = [s.v[0] / sp, s.v[1] / sp, s.v[2] / sp];
+      const h = level.raycast(s.p, d, sp * dt + 0.2), eye = p.eye();
+      const near = Math.hypot(s.p[0] - eye[0], s.p[1] - eye[1] + 0.5, s.p[2] - eye[2]);
+      s.life -= dt;
+      if (h || near < 0.9 || s.life <= 0) {
+        fx.burst(s.p[0], s.p[1], s.p[2], { n: 16, color: 0x9dff4a, speed: 5, life: 0.5, size: 0.12 });
+        if (h) fx.decal(s.p[0] + d[0] * h.t, s.p[1] + d[1] * h.t, s.p[2] + d[2] * h.t, h.n[0], h.n[1], h.n[2], 1.2, 0x2c5a1c);
+        audio.flesh({ x: s.p[0], z: s.p[2] });
+        if (near < 2.3) p.damage(s.pool ? 12 : 16, { x: s.p[0] - d[0], z: s.p[2] - d[2] });
+        if (s.pool) { E.pools.push({ x: s.p[0], z: s.p[2], t: 4, tick: 0 }); fx.decal(s.p[0], 0, s.p[2], 0, 1, 0, 3.2, 0x3f7a1a); }
+        scene.remove(s.mesh); E.shots.splice(i, 1);
+        continue;
+      }
+      for (let a = 0; a < 3; a++) s.p[a] += s.v[a] * dt;
+      s.mesh.position.set(s.p[0], s.p[1], s.p[2]); s.mesh.rotation.x += dt * 9;
+      if (Math.random() < 0.5) fx.burst(s.p[0], s.p[1], s.p[2], { n: 1, color: 0x6dbf3a, speed: 0.5, life: 0.3, size: 0.08, grav: 1 });
+    }
+  };
+
+  return E;
+})();

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hollow Nine</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <!-- In-game HUD -->
+  <div id="hud" hidden>
+    <div id="vignette"></div>
+    <div id="blood"></div>
+    <div id="scope"></div>
+    <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+    <div id="hit"></div>
+    <div id="dmg"></div>
+
+    <div id="topleft">
+      <div id="wave">STAND BY</div>
+      <div id="left"></div>
+      <div id="status">UNDETECTED</div>
+      <div id="objective"></div>
+    </div>
+    <div id="topright">
+      <canvas id="minimap"></canvas>
+      <div id="score">000000</div>
+      <div id="kills"></div>
+      <div id="feed"></div>
+    </div>
+    <div id="boss"><span id="boss-name">THE WARDEN</span><div class="bar"><div id="boss-fill"></div></div></div>
+    <div id="banner"><b id="banner-main"></b><span id="banner-sub"></span></div>
+    <div id="hint"></div>
+    <div id="fps"></div>
+    <div id="abil">
+      <div id="ab-q"><kbd>Q</kbd><b id="ab-q-n"></b><i id="ab-q-s"></i></div>
+      <div id="ab-e"><kbd>E</kbd><b id="ab-e-n"></b><i id="ab-e-s"></i></div>
+      <div id="ab-x" class="ult"><kbd>X</kbd><b id="ab-x-n"></b><i id="ab-x-s"></i></div>
+    </div>
+    <div id="notice" hidden>FREE-MOUSE MODE &middot; this window cannot capture the mouse &middot; move the mouse to look; at a screen edge, or outside the window, the view keeps turning &middot; arrow keys also turn &middot; for a locked mouse run <b>Play Hollow Nine.bat</b></div>
+
+    <div id="vitals">
+      <div class="row"><label>HEALTH</label><div class="bar hp"><div id="hp-fill"></div></div><span id="hp-num">100</span></div>
+      <div class="row"><label>ARMOUR</label><div class="bar ar"><div id="ar-fill"></div></div><span id="ar-num">0</span></div>
+      <div class="row"><label>LIGHT</label><div class="bar bt"><div id="bt-fill"></div></div><span></span></div>
+    </div>
+    <div id="ammo">
+      <div id="wname">RATTLE</div>
+      <div class="count"><span id="mag">32</span><small id="res">/ 128</small></div>
+      <div id="nades"></div>
+      <div id="slots"></div>
+    </div>
+  </div>
+
+  <!-- Title screen -->
+  <section id="menu" class="overlay">
+    <div class="panel">
+      <h1>HOLLOW <em>NINE</em></h1>
+      <p class="tag">Site Hollow-9 went dark eleven days ago. You are the one they sent down.</p>
+      <button id="btn-start" class="primary">DESCEND</button>
+      <div class="keys">
+        <span><kbd>W A S D</kbd> move</span><span><kbd>Shift</kbd> sprint</span><span><kbd>C</kbd> crouch</span><span><kbd>Space</kbd> jump</span>
+        <span><kbd>Mouse L</kbd> fire</span><span><kbd>Mouse R</kbd> aim</span><span><kbd>R</kbd> reload</span><span><kbd>G</kbd> grenade</span>
+        <span><kbd>Q</kbd> <kbd>E</kbd> abilities</span><span><kbd>X</kbd> ultimate</span><span><kbd>V</kbd> shove</span><span><kbd>B</kbd> / <kbd>Mouse M</kbd> alt fire</span>
+        <span><kbd>1 to 8</kbd> / <kbd>wheel</kbd> weapons</span><span><kbd>T</kbd> mine <kbd>H</kbd> barricade <kbd>Y</kbd> turret</span><span><kbd>E</kbd> truck / heavy gun</span><span><kbd>F</kbd> flashlight</span><span><kbd>Esc</kbd> / <kbd>P</kbd> pause</span>
+      </div>
+      <p class="tip">Horde: thousands of slow dead. Keep moving, never get boxed in, burn barrels and bloaters, save the ultimate for when you are surrounded.</p>
+      <div class="settings">
+        <label>Mode <select data-set="map"><option value="depot">Horde: The Depot (huge)</option><option value="city">Horde: The Open City (huge)</option><option value="forest">Horde: The Forest (huge)</option><option value="wall">Defend the Wall</option><option value="yard">Horde: The Rail Yard</option><option value="depotOld">Horde: The Old Depot (small)</option><option value="containment">Classic: Containment</option><option value="deepstore">Classic: Deep Storage</option></select></label>
+        <label>Agent <select data-set="agent"><option value="surge">SURGE</option><option value="cinder">CINDER</option><option value="bulwark">BULWARK</option><option value="wraith">WRAITH</option><option value="tempest">TEMPEST</option></select></label>
+        <label>Q ability <select id="sel-q"></select></label>
+        <label>E ability <select id="sel-e"></select></label>
+        <label>Weather <select data-set="weather"><option value="clear">Clear</option><option value="night">Night</option><option value="fog">Fog</option><option value="rain">Rain</option><option value="storm">Storm</option></select></label>
+        <label>Difficulty <select data-set="difficulty"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+      </div>
+      <div class="settings">
+        <label>Graphics <select data-set="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High (shadows)</option></select></label>
+        <label>Volume <input data-set="volume" type="range" min="0" max="1" step="0.05"></label>
+        <label class="check"><input data-set="fullscreen" type="checkbox"> Fullscreen</label>
+      </div>
+      <p id="agent-info" class="tip"></p>
+      <div class="settings">
+        <label class="check"><input data-set="daily" type="checkbox"> Daily challenge</label>
+        <button id="btn-armoury">ARMOURY</button>
+      </div>
+      <p id="daily-info" class="tip"></p>
+      <p id="best"></p>
+    </div>
+  </section>
+
+  <!-- Pause and settings -->
+  <section id="pause" class="overlay" hidden>
+    <div class="panel">
+      <h2>PAUSED</h2>
+      <div class="settings col">
+        <label>Mouse sensitivity <input data-set="sens" type="range" min="0.2" max="3" step="0.05"></label>
+        <label>Volume <input data-set="volume" type="range" min="0" max="1" step="0.05"></label>
+        <label>Field of view <input data-set="fov" type="range" min="55" max="90" step="1"></label>
+        <label>Graphics <select data-set="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High (shadows)</option></select></label>
+        <label class="check"><input data-set="fullscreen" type="checkbox"> Fullscreen (keeps the mouse inside the game)</label>
+        <label class="check"><input data-set="showFps" type="checkbox"> Show frames per second</label>
+      </div>
+      <button id="btn-resume" class="primary">RESUME</button>
+      <button id="btn-restart">RESTART RUN</button>
+      <button class="to-menu">MAIN MENU</button>
+    </div>
+  </section>
+
+  <!-- Between waves -->
+  <section id="upgrade" class="overlay clear" hidden>
+    <div class="panel wide">
+      <h2>WAVE CLEARED</h2>
+      <p class="tag">Pick one. Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, or click.</p>
+      <div id="cards"></div>
+      <p class="tag shop-head">Level your abilities with <span id="sp"></span>: <kbd>Q</kbd> <kbd>E</kbd> <kbd>X</kbd>, or click. Each level is stronger and recharges faster; levels 3 and 4 add an effect.</p>
+      <div id="skills"></div>
+      <p class="tag shop-head">Buy with <span id="points"></span>: press the key on the card, or click. Buying does not use your card.</p>
+      <div id="shop"></div>
+    </div>
+  </section>
+
+  <section id="dead" class="overlay red" hidden>
+    <div class="panel">
+      <h2>YOU DID NOT COME BACK UP</h2>
+      <pre id="dead-stats"></pre>
+      <button id="btn-retry" class="primary">TRY AGAIN</button>
+      <button class="to-menu">MAIN MENU</button>
+    </div>
+  </section>
+
+  <section id="won" class="overlay" hidden>
+    <div class="panel">
+      <h2>YOU MADE IT BACK UP</h2>
+      <pre id="won-stats"></pre>
+      <button id="btn-again" class="primary">GO BACK DOWN</button>
+      <button class="to-menu">MAIN MENU</button>
+    </div>
+  </section>
+
+  <!-- Armoury: permanent unlocks bought with credits -->
+  <section id="armoury" class="overlay" hidden>
+    <div class="panel wide">
+      <h2>ARMOURY</h2>
+      <p class="tag">Every run pays credits from its score. Unlocks last forever. <span id="credits"></span></p>
+      <div id="unlocks"></div>
+      <button id="btn-armoury-close" class="primary">BACK</button>
+    </div>
+  </section>
+
+  <script src="vendor/three.min.js"></script>
+  <script src="js/ctx.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/level.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/enemies.js"></script>
+  <script src="js/weapons.js"></script>
+  <script src="js/abilities.js"></script>
+  <script src="js/events.js"></script>
+  <script src="js/vehicle.js"></script>
+  <script src="js/allies.js"></script>
+  <script src="js/pickups.js"></script>
+  <script src="js/hud.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
