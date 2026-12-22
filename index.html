@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Hollow Nine</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20261223b">
+  <link rel="stylesheet" href="style.css?v=20261223c">
 </head>
 <body>
   <canvas id="view"></canvas>
@@ -24,6 +24,7 @@
       <div id="left"></div>
       <div id="status">UNDETECTED</div>
       <div id="objective"></div>
+      <div id="team"></div>
     </div>
     <div id="topright">
       <canvas id="minimap"></canvas>
@@ -61,6 +62,15 @@
       <h1>HOLLOW <em>NINE</em></h1>
       <p class="tag">Site Hollow-9 went dark eleven days ago. You are the one they sent down.</p>
       <button id="btn-start" class="primary">DESCEND</button>
+      <!-- Online co-op: two to four players in one horde, by room code -->
+      <div class="settings room">
+        <label>Co-op room <input id="room-code" type="text" maxlength="12" placeholder="room code" autocomplete="off" spellcheck="false"></label>
+        <button id="btn-host">HOST</button>
+        <button id="btn-join">JOIN</button>
+        <button id="btn-leave" hidden>LEAVE ROOM</button>
+      </div>
+      <p id="room-info" class="tip"></p>
+      <p class="tip guest-note">You are a guest in this room: the host starts the run.</p>
       <div class="keys">
         <span><kbd>W A S D</kbd> move</span><span><kbd>Shift</kbd> sprint</span><span><kbd>C</kbd> crouch</span><span><kbd>Space</kbd> jump</span>
         <span><kbd>Mouse L</kbd> fire</span><span><kbd>Mouse R</kbd> aim</span><span><kbd>R</kbd> reload</span><span><kbd>G</kbd> grenade</span>
@@ -153,23 +163,24 @@
     </div>
   </section>
 
-  <script src="vendor/three.min.js?v=20261223b"></script>
-  <script src="vendor/GLTFLoader.js?v=20261223b"></script>
-  <script src="js/ctx.js?v=20261223b"></script>
-  <script src="js/audio.js?v=20261223b"></script>
-  <script src="js/assets.js?v=20261223b"></script>
-  <script src="js/level.js?v=20261223b"></script>
-  <script src="js/fx.js?v=20261223b"></script>
-  <script src="js/player.js?v=20261223b"></script>
-  <script src="js/enemies.js?v=20261223b"></script>
-  <script src="js/weapons.js?v=20261223b"></script>
-  <script src="js/abilities.js?v=20261223b"></script>
-  <script src="js/events.js?v=20261223b"></script>
-  <script src="js/vehicle.js?v=20261223b"></script>
-  <script src="js/allies.js?v=20261223b"></script>
-  <script src="js/pickups.js?v=20261223b"></script>
-  <script src="js/hud.js?v=20261223b"></script>
-  <script src="js/pad.js?v=20261223b"></script>
-  <script src="js/main.js?v=20261223b"></script>
+  <script src="vendor/three.min.js?v=20261223c"></script>
+  <script src="vendor/GLTFLoader.js?v=20261223c"></script>
+  <script src="js/ctx.js?v=20261223c"></script>
+  <script src="js/audio.js?v=20261223c"></script>
+  <script src="js/assets.js?v=20261223c"></script>
+  <script src="js/level.js?v=20261223c"></script>
+  <script src="js/fx.js?v=20261223c"></script>
+  <script src="js/player.js?v=20261223c"></script>
+  <script src="js/enemies.js?v=20261223c"></script>
+  <script src="js/weapons.js?v=20261223c"></script>
+  <script src="js/abilities.js?v=20261223c"></script>
+  <script src="js/events.js?v=20261223c"></script>
+  <script src="js/vehicle.js?v=20261223c"></script>
+  <script src="js/allies.js?v=20261223c"></script>
+  <script src="js/net.js?v=20261223c"></script>
+  <script src="js/pickups.js?v=20261223c"></script>
+  <script src="js/hud.js?v=20261223c"></script>
+  <script src="js/pad.js?v=20261223c"></script>
+  <script src="js/main.js?v=20261223c"></script>
 </body>
 </html>

@@ -45,6 +45,7 @@ const allies = (() => {
   }
 
   S.init = sc => { scene = sc; };
+  S.build = build;   // co-op draws the other players with the same three characters (net.js)
   S.reset = () => { for (const a of S.list) scene.remove(a.mesh); S.list.length = 0; };
 
   S.add = (x, z) => {

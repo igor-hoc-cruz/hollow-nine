@@ -139,10 +139,12 @@ const hud = (() => {
       set('hint', car ? `${car.d.name} ${Math.max(0, Math.round(car.hp / car.d.hp * 100))}%  ·  ${car.fuel > 0 ? 'fuel ' + Math.ceil(car.fuel) + '%' : 'OUT OF FUEL'}  ·  W S drive, A D steer  ·  E to get out`
         : mt ? `HEAVY GUN  ·  heat ${Math.round(mt.heat * 100)}%${mt.jam ? '  JAMMED, let it cool' : ''}  ·  E to leave`
         : vp === 'gun' ? 'E: take the heavy gun' : vp ? 'E: drive the ' + { truck: 'truck', bike: 'motorbike', apc: 'armoured car' }[vp]
+        : p.dead && net.running ? `DOWN  ·  back on your feet in ${Math.max(0, Math.ceil(G.downT))} s`
         : sw && od < 2.4 ? 'E: throw the switch' : w.reloadT > 0 ? 'RELOADING' : s.mag === 0 && s.reserve <= 0 ? 'NO AMMO: switch weapon' : s.mag <= Math.ceil(w.magSize(w.cur) * 0.25) && s.reserve > 0 ? 'R to reload' : '');
 
       const wave = G.wave, left = enemies.alive() + wave.queue.length + (wave.left || 0);
       set('wave', G.mission ? 'MISSION' : wave.n ? `WAVE ${wave.n}` + (isFinite(G.totalWaves) ? ` / ${G.totalWaves}` : '') : 'STAND BY');
+      set('team', net.team());
       set('left', ev && ev.kind === 'escape' ? 'get to the exit' : o ? 'objective' : wave.breakT > 0 ? `next wave in ${Math.ceil(wave.breakT)}` : `${left} hostile${left === 1 ? '' : 's'}`);
       const hunted = enemies.hunting();
       set('status', hunted ? 'HUNTED' : 'UNDETECTED');
@@ -196,6 +198,8 @@ const hud = (() => {
       for (const a of allies.list) g.fillRect(a.pos.x * k - 2, a.pos.z * k - 2, 4, 4);                 // survivors
       g.fillStyle = '#6ac0ff';
       for (const m of vehicle.mounts) g.fillRect(m.x * k - 2, m.z * k - 2, 4, 4);                        // heavy guns
+      g.fillStyle = '#4ad8ff';
+      if (net.running) for (const q of net.players.values()) g.fillRect(q.pos.x * k - 3, q.pos.z * k - 3, 6, 6);   // the other players
       if (mark && Math.sin(G.time * 8) > -0.3) { g.fillStyle = '#ffd24d'; g.fillRect(mark.x * k - 3, mark.z * k - 3, 6, 6); }
       for (const e of enemies.list) {
         if (e.dead || (!e.alert && e.dist > 16) || (e.type === 'stalker' && !e.lit)) continue;   // stalkers only show in the beam

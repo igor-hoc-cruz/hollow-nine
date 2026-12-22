@@ -37,6 +37,8 @@ const enemies = (() => {
     shepherd: { look: 2, name: 'The Shepherd', inst: true, boss: true, aura: true, hp: 2800, speed: 1.5, r: 0.8, h: 3.4, headY: 3.2, headF: 0, headR: 0.42, score: 2000, dmg: 26, scale: 1.9, wide: 1, armor: 0.8, cloth: [0.12, 0.1, 0.16], headCol: 0xd8d8d0, skin: 0xb0b0b8 },
     matron: { name: 'The Brood Mother', hp: 1000, speed: 3.8, r: 0.95, h: 1.7, headY: 1.25, headF: 1.3, headR: 0.5, score: 1200, dmg: 22, stride: 1.2, armor: 0.75, boss: true, scale: 2.1, skin: 0x7a5a5a },
   };
+  Object.keys(TYPES).forEach((k, i) => { TYPES[k].ix = i; });   // a kind's number, for co-op packets
+  const KINDS = Object.keys(TYPES);
   const ICHOR = 0x3f7a2a;
   const BOX = new THREE.BoxGeometry(1, 1, 1), ICO = new THREE.IcosahedronGeometry(1, 0);
   const DARK = new THREE.MeshStandardMaterial({ color: 0x16181a, roughness: 0.6, metalness: 0.5, flatShading: true });
@@ -59,6 +61,18 @@ const enemies = (() => {
   const CAP = 700;                   // instances per baked pose
   let zHead = null, nextCell = null, nextB = null, flowB = null, flowBT = 0, mask = null, maskT = 0;
   E.goalB = null;   // a second target for part of the horde (the generator event): { x, z, r, hit(dmg) }
+  // Co-op (see net.js): every zombie has a number both sides know it by. gone: zombies a guest has shot down
+  // itself, and when, so a snapshot that is a moment behind does not bring them back.
+  const byId = new Map(), gone = new Map();
+  let zid = 0;
+  // Where the dead rise and what they walk to: the player, or in co-op any living player.
+  const anyone = () => (net.host ? net.anyPos() : player.pos);
+  function goalCells() {
+    const l = abilities.lure;   // a decoy pulls the whole field toward itself
+    if (l) return level.cell(l.x, l.z);
+    const t = net.host ? net.targets() : [];
+    return t.length ? t.map(q => level.cell(q.pos.x, q.pos.z)) : level.cell(player.pos.x, player.pos.z);
+  }
 
   // Which kind rises next, by wave: the later the wave, the wider the mix.
   const MIX = [
@@ -239,6 +253,7 @@ const enemies = (() => {
     for (const s of E.shots) scene.remove(s.mesh);
     E.list.length = E.shots.length = E.pools.length = E.dying.length = E.booms.length = 0;
     flow = null; ring.visible = false;
+    byId.clear(); gone.clear(); zid = 0;
     for (const m of zSets[0]) m.count = 0;
     if (looks) for (const L of looks) for (const m of L.frames) m.count = 0;
   };
@@ -663,6 +678,7 @@ const enemies = (() => {
     if (e.dead) return false;
     const mult = info.head ? (e.d.armor ? 2 : 2.5) : info.boom ? 0.9 : e.d.armor || 1;   // armoured types: weak spot x2
     if (abilities.over > 0) amt *= abilities.overBoost;   // a levelled Overdrive makes every hit harder
+    if (e.inst && net.guest) return claim(e, amt * mult * G.mods.dmg * (e.frozen > 0 ? 1.5 : 1), info);
     if (e.inst) return hurtZombie(e, amt * mult * G.mods.dmg * (e.frozen > 0 ? 1.5 : 1), info);
     e.hp -= amt * mult * G.mods.dmg * (e.lit ? 1.5 : 1);
     e.flash = 0.09; e.skin.emissive.setHex(info.head ? 0xaa2a10 : 0x555555);
@@ -723,7 +739,7 @@ const enemies = (() => {
 
   // Huge maps have no vents: the dead rise all around the player, 30 to 55 m out, wherever they can walk to him.
   function ringSpot() {
-    const p = player.pos;
+    const p = anyone();
     for (let k = 0; k < 16; k++) {
       const a = rand(6.283), d = rand(G.wx.ring[0], G.wx.ring[1]), x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d;   // fog and night let them rise closer
       if (x < 3 || z < 3 || x > level.W * CELL - 3 || z > level.H * CELL - 3) continue;
@@ -734,7 +750,7 @@ const enemies = (() => {
   }
 
   function spawnZombie(type, at) {
-    const d = TYPES[type], p = player.pos;
+    const d = TYPES[type], p = anyone();
     // Defend the wall: far up the field (the first wave starts part of the way down, so the wait is short).
     if (!at && level.wallZ) at = { x: rand(4, level.W * CELL - 4), z: rand(5, 18) + (G.wave.n <= 1 ? rand(0, 60) : 0) };
     if (!at && level.big) at = ringSpot();
@@ -763,6 +779,8 @@ const enemies = (() => {
       alert: true, sees: true, clear: true, lit: false, leap: false, crouch: 0, mode: 'advance',
       dist: 99, dx: 0, dz: 1, cell: 0, cool: rand(1), stag: 0, flash: 0, hitT: 0, walk: rand(6), rise: 0.6, dead: false,
     };
+    e.id = zid = zid + 1 & 0xffff;
+    byId.set(e.id, e);
     E.list.push(e);
     return e;
   }
@@ -799,9 +817,16 @@ const enemies = (() => {
         mask = new Uint8Array(n);
         for (let i = 0; i < n; i++) mask[i] = level.blocked[i] || Math.random() < 0.07 ? 1 : 0;
       }
-      flowB = level.field(level.cell(p.x, p.z), mask);
+      flowB = level.field(net.host ? goalCells() : level.cell(p.x, p.z), mask);
     }
     buildNext(flowB, true);
+  }
+
+  // Acid or fire left on the ground (in co-op the guests get it too).
+  function pool(x, z, fire) {
+    if (E.pools.length >= 70) return;
+    const q = { x, z, t: 6, tick: 0, fire };
+    E.pools.push(q); net.pool(q);
   }
 
   function hurtZombie(e, dmg, info) {
@@ -833,7 +858,7 @@ const enemies = (() => {
     fx.blood(e.pos.x + rand(-0.3, 0.3), e.pos.z + rand(-0.3, 0.3), e.d.r * rand(2.5, 4.5));
     if (e.frozen > 0 && abilities.shatter && !e.d.boss) E.booms.push({ x: e.pos.x, z: e.pos.z, t: 0.06, ice: true });   // Flash Freeze level 3: the frozen burst
     if (e.d.boom) E.booms.push({ x: e.pos.x, z: e.pos.z, t: 0.12, big: e.d.boom > 1 ? e.d.boom : 0 });   // bloaters burst a moment later: chain reactions
-    if ((e.d.leak || e.d.burn) && E.pools.length < 70) E.pools.push({ x: e.pos.x, z: e.pos.z, t: 6, tick: 0, fire: !!e.d.burn });
+    if (e.d.leak || e.d.burn) pool(e.pos.x, e.pos.z, !!e.d.burn);
     if (e.d.boss) audio.death(e.pos, true);
     G.onKill(e, !!info.head);
     return true;
@@ -894,7 +919,7 @@ const enemies = (() => {
     const p = player, W = level.W, bl = level.blocked, list = E.list;
     // Drop the dead (kills only mark them, so loops elsewhere never see the list change under them).
     let n = 0;
-    for (let i = 0; i < list.length; i++) if (!list[i].dead) list[n++] = list[i];
+    for (let i = 0; i < list.length; i++) if (!list[i].dead) list[n++] = list[i]; else byId.delete(list[i].id);
     list.length = n;
 
     zHead.fill(-1);
@@ -903,24 +928,31 @@ const enemies = (() => {
       e.cell = c; zNext[i] = zHead[c]; zHead[c] = i;
     }
 
-    const px = p.pos.x, pz = p.pos.z, reachY = p.pos.y < 1.6;
     // Agent abilities that bend the horde: a decoy to walk to, a player it cannot see, a point that drags it in.
-    const lure = abilities.lure, hid = abilities.hidden > 0, pull = abilities.pull, gx = lure ? lure.x : px, gz = lure ? lure.z : pz;
+    const lure = abilities.lure, hid = abilities.hidden > 0, pull = abilities.pull;
     const bars = level.barricades.size > 0, wallZ = level.wallZ * CELL;
+    const tgs = net.host ? net.targets() : null;   // co-op: every living player; each zombie goes for the nearest
     for (let i = 0; i < n; i++) {
       const e = list[i], r = e.d.r;
+      let t = p;   // whom this one is after
+      if (tgs) {
+        let bd = 1e18;
+        for (const q of tgs) { const d2 = (q.pos.x - e.pos.x) ** 2 + (q.pos.z - e.pos.z) ** 2; if (d2 < bd) { bd = d2; t = q; } }
+      }
+      const me = t === p, hidT = hid && me, px = t.pos.x, pz = t.pos.z, reachY = t.pos.y < 1.6, gx = lure ? lure.x : px, gz = lure ? lure.z : pz;
       let dx = px - e.pos.x, dz = pz - e.pos.z;
       const dist = Math.hypot(dx, dz) || 0.01;
       dx /= dist; dz /= dist;
-      e.dist = dist; e.dx = dx; e.dz = dz;
+      e.dist = me ? dist : Math.hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z);   // e.dist is always the distance to this PC's player
+      e.dx = dx; e.dz = dz;
       e.cool -= dt; e.flash -= dt; e.hitT -= dt; e.frozen -= dt; e.rise = Math.max(0, e.rise - dt * 1.5);
 
       // Steering: toward the next cell of the flow field, or straight at the player when close.
       let wx = 0, wz = 0;
       if (e.stag > 0) e.stag -= dt;
-      else if (hid && !lure) {   // lost the scent: shuffle about
+      else if (hidT && !lure) {   // lost the scent: shuffle about
         wx = Math.sin(e.walk * 0.3 + e.ox * 9) * 0.4; wz = Math.cos(e.walk * 0.3 + e.oz * 9) * 0.4;
-      } else if (!p.dead) {
+      } else if (!t.dead) {
         const gen = e.alt && E.goalB;                       // part of the horde goes for the generator
         const tgx = gen ? E.goalB.x : gx, tgz = gen ? E.goalB.z : gz;
         let nc = e.alt && nextB[e.cell] >= 0 ? nextB[e.cell] : nextCell[e.cell];
@@ -931,7 +963,7 @@ const enemies = (() => {
         else if (!gen && !lure && hd < 15 && e.slow <= 0) {
           // Close in like a pack: head for where the player is going, each from its own side, so the ring closes.
           const lead = Math.min(1.2, hd / 5), ring = Math.min(5, hd * 0.4);
-          const ax = px + p.vel.x * lead + Math.cos(e.ang) * ring - e.pos.x, az = pz + p.vel.z * lead + Math.sin(e.ang) * ring - e.pos.z, l = Math.hypot(ax, az) || 1;
+          const ax = px + t.vel.x * lead + Math.cos(e.ang) * ring - e.pos.x, az = pz + t.vel.z * lead + Math.sin(e.ang) * ring - e.pos.z, l = Math.hypot(ax, az) || 1;
           wx = ax / l; wz = az / l;
         } else {
           const tx = (nc % W + 0.5) * CELL + e.ox - e.pos.x, tz = ((nc / W | 0) + 0.5) * CELL + e.oz - e.pos.z, l = Math.hypot(tx, tz) || 1;
@@ -942,7 +974,7 @@ const enemies = (() => {
         if (e.lost > 5 && !gen) { const at = level.big ? ringSpot() : pick(level.spawns); e.pos.x = at.x; e.pos.z = at.z; e.vx = e.vz = 0; e.rise = 1; e.lost = 0; }
         // A lunge when the prey is nearly in reach: a short burst, then a long recovery. Still slow overall.
         e.lungeT -= dt;
-        if (e.lungeT < -(e.d.lunge ? 5 : 4) && dist < (e.d.lunge ? 9 : 3.2) && !hid) e.lungeT = e.d.lunge ? 1.2 : 0.6;
+        if (e.lungeT < -(e.d.lunge ? 5 : 4) && dist < (e.d.lunge ? 9 : 3.2) && !hidT) e.lungeT = e.d.lunge ? 1.2 : 0.6;
       }
       e.rage -= dt; e.slow -= dt;
       const sp = e.speed * G.wx.speed * (e.lungeT > 0 ? (e.d.lunge || 2.3) : 1) * (e.rage > 0 ? 1.3 : 1), a = Math.min(1, 6 * dt);
@@ -988,9 +1020,12 @@ const enemies = (() => {
       if (reachY && dist < r + 0.45) {
         const k = r + 0.45 - dist;
         e.pos.x -= dx * k * 0.7; e.pos.z -= dz * k * 0.7;
-        p.pos.x += dx * k * 0.3; p.pos.z += dz * k * 0.3;
+        if (me) { p.pos.x += dx * k * 0.3; p.pos.z += dz * k * 0.3; }
       }
-      if (!hid && reachY && dist < r + 0.85 + (e.d.reach || 0) && e.cool <= 0 && e.stag <= 0 && !p.dead) { p.damage(e.d.dmg, e.pos); e.cool = 1.05; }
+      if (!hidT && reachY && dist < r + 0.85 + (e.d.reach || 0) && e.cool <= 0 && e.stag <= 0 && !t.dead) {
+        if (me) p.damage(e.d.dmg, e.pos); else net.hurt(t, e.d.dmg, e.pos);   // a guest takes its own damage on its own PC
+        e.cool = 1.05;
+      }
       // Pack steering walks straight at the player; if a wall stops it for a moment, go back to the path.
       const still = Math.hypot(e.pos.x - bx, e.pos.z - bz) < sp * dt * 0.25 && (wx || wz) && dist > 4 && !tearing;
       // On the wall field a zombie stopped by a rock or tree steps to one side for a moment, then walks on.
@@ -1006,7 +1041,7 @@ const enemies = (() => {
         e.timer -= dt;
         if (d.burn && Math.random() < 0.12) fx.burst(e.pos.x, d.h * 0.7, e.pos.z, { n: 1, color: 0xff7a1a, speed: 0.8, life: 0.4, size: 0.16, grav: -3 });
         if (e.timer <= 0) {
-          if (d.leak) { e.timer = 2.5; if (E.pools.length < 70) E.pools.push({ x: e.pos.x, z: e.pos.z, t: 6, tick: 0 }); }
+          if (d.leak) { e.timer = 2.5; pool(e.pos.x, e.pos.z, false); }
           else if (d.scream) {
             e.timer = 9;
             if (dist < 45) {
@@ -1027,8 +1062,12 @@ const enemies = (() => {
             if (e.stompT > 0) {
               e.stompT = 0; e.timer = 6;
               ring.visible = false;
-              audio.thud(e.pos); G.shake = Math.max(G.shake, clamp(1.3 - dist / 16, 0.2, 1));
-              if (dist < 9 && p.onGround && !p.dead) { p.damage(30, e.pos); p.vel.y = 6; }
+              audio.thud(e.pos); G.shake = Math.max(G.shake, clamp(1.3 - e.dist / 16, 0.2, 1));
+              for (const q of tgs && tgs.length ? tgs : [p]) {   // everyone standing near the foot
+                if (q.dead || Math.hypot(q.pos.x - e.pos.x, q.pos.z - e.pos.z) >= 9) continue;
+                if (q !== p) net.hurt(q, 30, e.pos, true);
+                else if (p.onGround) { p.damage(30, e.pos); p.vel.y = 6; }
+              }
             } else if (dist < 10) { e.stompT = 1; e.timer = 1; ring.visible = true; ring.position.set(e.pos.x, 0.06, e.pos.z); ring.scale.setScalar(9); }
             else e.timer = 0.5;
           } else e.timer = 1;
@@ -1041,13 +1080,8 @@ const enemies = (() => {
       e.walk += Math.hypot(e.vx, e.vz) * dt * 2.4;
     }
 
-    for (let i = E.pools.length - 1; i >= 0; i--) {   // acid and fire left on the ground
-      const q = E.pools[i];
-      q.t -= dt; q.tick -= dt;
-      if (q.t <= 0) { E.pools.splice(i, 1); continue; }
-      if (Math.random() < 0.3) fx.burst(q.x + rand(-1, 1), 0.05, q.z + rand(-1, 1), { n: 1, color: q.fire ? 0xff7a1a : 0x9dff4a, speed: 0.6, life: 0.5, size: q.fire ? 0.16 : 0.08, grav: -2.5 });
-      if (q.tick <= 0 && p.pos.y < 0.5 && Math.hypot(px - q.x, pz - q.z) < 1.5) { p.damage(5, q); q.tick = 0.5; }
-    }
+    burnPools(dt);
+    net.env = true;   // these blasts are the horde's own: in co-op they hurt every player
     for (let i = E.booms.length - 1; i >= 0; i--) {
       const b = E.booms[i];
       b.t -= dt;
@@ -1058,8 +1092,25 @@ const enemies = (() => {
       if (b.big) G.explode(b.x, 1, b.z, b.big, 320, 0.35);   // a boss going up
       else G.explode(b.x, 0.8, b.z, 4.6, 140, 0.35);         // strong enough to set off the next bloater; mild on the player
     }
+    net.env = false;
+    drawHorde(dt);
+  }
 
-    // Draw: the living, then bodies still falling or sinking.
+  // Acid and fire left on the ground burn the player who stands in them.
+  function burnPools(dt) {
+    const p = player;
+    for (let i = E.pools.length - 1; i >= 0; i--) {
+      const q = E.pools[i];
+      q.t -= dt; q.tick -= dt;
+      if (q.t <= 0) { E.pools.splice(i, 1); continue; }
+      if (Math.random() < 0.3) fx.burst(q.x + rand(-1, 1), 0.05, q.z + rand(-1, 1), { n: 1, color: q.fire ? 0xff7a1a : 0x9dff4a, speed: 0.6, life: 0.5, size: q.fire ? 0.16 : 0.08, grav: -2.5 });
+      if (q.tick <= 0 && p.pos.y < 0.5 && Math.hypot(p.pos.x - q.x, p.pos.z - q.z) < 1.5) { p.damage(5, q); q.tick = 0.5; }
+    }
+  }
+
+  // Draw: the living, then bodies still falling or sinking.
+  function drawHorde(dt) {
+    const list = E.list;
     zN[0] = 0;
     if (looks) for (const L of looks) L.n.fill(0);
     for (let i = 0; i < list.length; i++) { const e = list[i]; if (!e.dead) drawZombie(e, 0, e.rise * e.d.h); }
@@ -1074,14 +1125,100 @@ const enemies = (() => {
     if (looks) for (const L of looks) L.frames.forEach((m, f) => { m.count = L.n[f]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; });
   }
 
+  // ---- co-op ---------------------------------------------------------------------------------
+  // The host runs updateHorde as always (zombies go for the nearest living player) and applies the hits its
+  // guests report. A guest runs none of it: the host's zombies arrive through E.sync and are only drawn here.
+
+  // Guest: show the hit at once and tell the host, who decides what it did. The health kept here is a guess, so
+  // that a kill feels instant; the host's next packets confirm it or bring the zombie back.
+  function claim(e, dmg, info) {
+    e.flash = 0.08; e.hitT = 0.25; e.hurtAt = performance.now();
+    if (info.x !== undefined) fx.burst(info.x, info.y, info.z, { n: info.head ? 5 : 2, color: 0x7a1010, speed: 3, life: 0.4, size: 0.08 });
+    audio.flesh(e.pos);
+    net.claim(e.id, dmg, info);
+    e.hp -= dmg;
+    if (e.hp > 0) return false;
+    gone.set(e.id, e.hurtAt);
+    fall(e, !!info.head);
+    return true;
+  }
+
+  // Guest: a zombie drops (my own kill, or the host no longer has it).
+  function fall(e, head) {
+    e.dead = true;
+    if (head && !e.d.boss) e.noHead = true;
+    E.dying.push({ e, t: 0 });
+    if (E.dying.length > 160) E.dying.shift();
+    fx.burst(e.pos.x, e.d.h * 0.55, e.pos.z, { n: e.d.boss ? 60 : 5, color: 0x6a0c0c, speed: e.d.boss ? 9 : 4, life: 0.7, size: e.d.boss ? 0.3 : 0.11 });
+    fx.blood(e.pos.x + rand(-0.3, 0.3), e.pos.z + rand(-0.3, 0.3), e.d.r * rand(2.5, 4.5));
+    if (e.d.boss) audio.death(e.pos, true);
+  }
+
+  // Host: a guest hit zombie `id`. flags: 1 head, 2 blast. stun and freeze: seconds, from that guest's abilities.
+  E.hit = (id, dmg, flags, dx, dz, stun, freeze) => {
+    const e = byId.get(id);
+    if (!e || e.dead) return;
+    if (!e.d.boss) { e.stag = Math.max(e.stag, stun); e.frozen = Math.max(e.frozen, freeze); }
+    if (dmg > 0) hurtZombie(e, dmg, { head: !!(flags & 1), boom: !!(flags & 2), dx, dz, x: e.pos.x, y: e.d.h * 0.6, z: e.pos.z });
+  };
+
+  // Guest: one zombie of the host's packet. hp is a fraction of full health; mark is the packet's number.
+  E.sync = (id, kind, x, z, yaw, hp, frozen, stomp, mark) => {
+    const type = KINDS[kind];
+    if (!type || !TYPES[type].inst) return;
+    let e = byId.get(id);
+    if (!e || e.dead) {
+      const t = gone.get(id);   // I shot it down a moment ago: the host has not heard yet
+      if (t && performance.now() - t < 1500) return;
+      gone.delete(id);
+      e = spawnZombie(type, { x, z });
+      byId.delete(e.id);
+      e.id = id; e.pos.x = x; e.pos.z = z; e.yaw = yaw; e.hurtAt = 0;
+      byId.set(id, e);
+    }
+    e.tx = x; e.tz = z; e.tyaw = yaw; e.mark = mark; e.up = stomp;
+    if (performance.now() - e.hurtAt > 500) e.hp = hp * e.maxHp;   // right after my own hit, my guess stands
+    e.frozen = Math.max(frozen ? 0.5 : 0, e.frozen > 0.5 ? e.frozen : 0);
+  };
+  // Guest: the packet is read. Whatever it did not name has died on the host.
+  E.syncEnd = mark => {
+    for (const e of E.list) if (!e.dead && e.mark !== mark) fall(e, false);
+    if (gone.size > 400) { const old = performance.now() - 3000; for (const [id, t] of gone) if (t < old) gone.delete(id); }
+  };
+
+  function guestHorde(dt) {
+    const p = player, list = E.list, k = 1 - Math.exp(-10 * dt);
+    let n = 0, foot = null;
+    for (let i = 0; i < list.length; i++) if (!list[i].dead) list[n++] = list[i]; else if (byId.get(list[i].id) === list[i]) byId.delete(list[i].id);
+    list.length = n;
+    for (let i = 0; i < n; i++) {
+      const e = list[i], ox = e.pos.x, oz = e.pos.z;
+      if (Math.abs(e.tx - ox) + Math.abs(e.tz - oz) > 8) { e.pos.x = e.tx; e.pos.z = e.tz; e.rise = 1; }   // the host moved a stray: it rises again there
+      else { e.pos.x += (e.tx - ox) * k; e.pos.z += (e.tz - oz) * k; }
+      const da = e.tyaw - e.yaw;
+      e.yaw += Math.atan2(Math.sin(da), Math.cos(da)) * k;
+      e.walk += Math.hypot(e.pos.x - ox, e.pos.z - oz) * 2.4;
+      const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z;
+      e.dist = Math.hypot(dx, dz) || 0.01; e.dx = dx / e.dist; e.dz = dz / e.dist;
+      e.flash -= dt; e.hitT -= dt; e.cool = 0; e.rise = Math.max(0, e.rise - dt * 1.5);
+      // My abilities stunned or froze it: the host has to hear, or the horde would not notice.
+      if (e.stag > 0 || e.frozen > 0.5) { net.claim(e.id, 0, {}, e.stag, e.frozen > 0.5 ? e.frozen : 0); e.stag = 0; e.frozen = Math.min(e.frozen, 0.5); }
+      if (e.up) foot = e;
+    }
+    ring.visible = !!foot;   // the Titan's foot is up: the red ring warns
+    if (foot) { ring.position.set(foot.pos.x, 0.06, foot.pos.z); ring.scale.setScalar(9); }
+    burnPools(dt);
+    drawHorde(dt);
+  }
+
   // ---- frame update --------------------------------------------------------------------
 
   E.update = dt => {
     const p = player;
+    if (net.guest && level.horde) { guestHorde(dt); return; }   // co-op guest: the host runs the horde
     flowT -= dt;
     if (flowT <= 0 || !flow) {
-      const goal = abilities.lure || p.pos;   // a decoy pulls the whole field toward itself
-      flowT = 0.25; flow = level.field(level.cell(goal.x, goal.z));
+      flowT = 0.25; flow = level.field(goalCells());
       if (level.horde) buildNext();
     }
     if (level.horde) { buildSecond(dt); updateHorde(dt); return; }

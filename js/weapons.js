@@ -477,13 +477,8 @@ const weapons = (() => {
   function explode(x, y, z, R, dmg, friendly) {
     const self = friendly === true ? 0 : friendly || 1;
     const p = player, src = [x, Math.max(y, 0.5), z];
-    fx.burst(x, y, z, { n: 36, color: 0xffa030, speed: 11, life: 0.6, size: 0.14, grav: 9 });
-    fx.burst(x, y, z, { n: 14, color: 0x3a3632, speed: 4, life: 1.1, size: 0.28, grav: -1.5 });
-    fx.flash('boom', [x, y + 0.4, z], 0xff8030, 700, 0.35);
-    fx.sprite('explosion00', x, y + 0.8, z, { size: R * 0.5, grow: R * 1.6, life: 0.45, add: true });
-    fx.sprite('blackSmoke12', x, y + 1.2, z, { size: R * 0.5, grow: R * 0.5, life: 1.6, rise: 1.6, opacity: 0.7 });
-    fx.decal(x, 0, z, 0, 1, 0, 3.4, 0x050505);
-    audio.explosion({ x, z });
+    blast(x, y, z, R);
+    net.boom(x, y, z, R, dmg, self);   // co-op: the others see it too
     enemies.noise(x, z, 45);
     for (const e of enemies.list) {
       if (e.dead) continue;
@@ -492,9 +487,21 @@ const weapons = (() => {
     }
     const pc = [p.pos.x, p.pos.y + 0.9, p.pos.z], pd = Math.hypot(pc[0] - x, pc[1] - y, pc[2] - z);
     if (self && pd < R && level.los(src, pc)) p.damage(dmg * 0.45 * self * (1 - pd / R), { x, z });
-    G.shake = Math.max(G.shake, clamp(1.4 - pd / 14, 0, 1));
     for (const bar of level.barrels) if (!bar.dead && Math.hypot(bar.x - x, bar.z - z) < R * 0.8) level.damageBarrel(bar, 999);
   }
+
+  // What a blast looks and sounds like, without the damage (in co-op, another player's explosion is only this).
+  function blast(x, y, z, R) {
+    fx.burst(x, y, z, { n: 36, color: 0xffa030, speed: 11, life: 0.6, size: 0.14, grav: 9 });
+    fx.burst(x, y, z, { n: 14, color: 0x3a3632, speed: 4, life: 1.1, size: 0.28, grav: -1.5 });
+    fx.flash('boom', [x, y + 0.4, z], 0xff8030, 700, 0.35);
+    fx.sprite('explosion00', x, y + 0.8, z, { size: R * 0.5, grow: R * 1.6, life: 0.45, add: true });
+    fx.sprite('blackSmoke12', x, y + 1.2, z, { size: R * 0.5, grow: R * 0.5, life: 1.6, rise: 1.6, opacity: 0.7 });
+    fx.decal(x, 0, z, 0, 1, 0, 3.4, 0x050505);
+    audio.explosion({ x, z });
+    G.shake = Math.max(G.shake, clamp(1.4 - Math.hypot(player.pos.x - x, player.pos.y + 0.9 - y, player.pos.z - z) / 14, 0, 1));
+  }
+  W.blast = blast;
 
   function updateGrenades(dt) {
     for (let i = W.live.length - 1; i >= 0; i--) {

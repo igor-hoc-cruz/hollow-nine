@@ -277,11 +277,14 @@ const level = (() => {
 
   // Breadth-first distance (in cells) from every walkable cell to the goal; -1 = unreachable.
   // bl: an alternative blocked map (the horde's second route pretends some cells are closed).
+  // goal may be a list of cells (co-op: one per player); the field then leads to whichever is nearest.
   L.field = (goal, bl = L.blocked) => {
     const W = L.W, n = W * L.H, f = new Int16Array(n).fill(-1), q = new Int32Array(n);   // Int32: huge maps have more than 32,767 cells
     let qh = 0, qt = 0;
-    if (L.blocked[goal]) goal = L.nearestFree(goal);
-    f[goal] = 0; q[qt++] = goal;
+    for (let g of [].concat(goal)) {
+      if (L.blocked[g]) g = L.nearestFree(g);
+      if (f[g] < 0) { f[g] = 0; q[qt++] = g; }
+    }
     // The map border is solid, so a walkable cell always has four in-range neighbours.
     while (qh < qt) {
       const i = q[qh++], d = f[i] + 1;

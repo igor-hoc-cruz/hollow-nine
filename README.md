@@ -42,6 +42,8 @@ challenge adds two modifiers for double credits.
 - **Slide**: press crouch (C) while sprinting to slide: a burst of speed, low to the ground, that knocks the dead
   aside. Jump out of it to keep the speed.
 
+- **Online co-op**: two to four players in one horde, joined by a room code. See "Co-op" below.
+
 Plain HTML and JavaScript, no build step. Three.js r159 is the only library (`vendor/`, loaded locally).
 Models, effect sprites and a few sounds are by Quaternius and Kenney (CC0, see `assets/CREDITS.txt`); the rest of the sound is
 synthesised and the level textures are drawn on canvases at start-up. If the asset files cannot load, the game
@@ -73,6 +75,43 @@ keys turn as well.
 | arrows | turn the view | key on each shop card (between waves) | buy from the shop |
 | F | flashlight | Esc, P | pause and settings |
 
+## Co-op
+
+Two to four players fight the same horde. There is no game server: the browsers connect straight to each other
+(WebRTC), and PeerJS's free public server only carries the handshake.
+
+- **Host**: type any room code under the start button and press HOST. The title screen then shows an invite link
+  (`…?room=code`). DESCEND starts the run for everyone in the room; so do TRY AGAIN and RESTART RUN.
+- **Guests**: open the invite link, or type the same code and press JOIN. A guest who joins in the middle of a run
+  drops straight into it.
+- The host's map, difficulty and weather rule the run. Co-op plays the horde maps (The Depot, The Open City, The
+  Forest, The Rail Yard, The Old Depot) with the standard eight waves; any other choice becomes The Depot.
+- The dead go for the nearest living player. A player who falls watches through a team mate's eyes and gets up
+  beside them 30 seconds later with half health. The run is lost when everyone is down at the same moment.
+- After each wave everyone picks their own card and does their own shopping; the next wave starts once all have
+  picked, or after 40 seconds. Score, points, kills, ultimate charge and loot belong to whoever made the kill.
+- The run does not stop for one player's pause menu.
+
+How it works: the host runs the whole simulation. Each guest sends where it stands, where it looks and which
+zombies it hit; the host applies those hits and sends back the horde ten times a second, the wave, and the
+damage each guest takes. Guests draw the horde and run none of its brains (`js/net.js`, and the co-op part of
+`js/enemies.js`).
+
+**Shared by everyone**: players (position, view, health, shots), zombies (kind, position, death, frozen, boss
+health), waves and their timer, win and loss, explosions, acid and fire on the ground, the Titan's stomp, and a
+guest's stuns and freezes.
+
+**Not shared yet**: missions, endless, boss rush, Defend the Wall and the classic maps cannot be played in co-op.
+Horde events (supply drop, hold the zone, generator, survivors) and the final run to the extraction point are
+switched off in co-op. Each player has their own pickups, barrels, vehicles, barricades, turrets, mines and base
+fence: the others do not see them, and a guest's barricades do not stop the horde. A guest's decoy, vanish,
+singularity and knock-backs do not move the horde (their damage, stuns and freezes do). There is no friendly fire.
+Players show as P1 to P4 (no names).
+
+**Limits**: if the host leaves, each guest carries on alone with the horde as it was. If the host's tab is
+hidden, the horde stands still for everyone. There is no relay server, so two players on strict networks (some
+company or mobile networks) may fail to connect. A full horde costs the host about 100 kB per second per guest.
+
 ## Files
 
 | File | What it holds |
@@ -89,6 +128,7 @@ keys turn as well.
 | `js/events.js` | horde events: supply drop, hold the zone, defend the generator, extraction |
 | `js/vehicle.js` | the truck, motorbike and armoured car, and the mounted heavy guns |
 | `js/allies.js` | rescued survivors who follow and shoot |
+| `js/net.js` | online co-op: room code, handshake, what host and guests send each other |
 | `js/pickups.js` | health, armour, ammo, grenades, weapon pickups |
 | `js/hud.js` | HUD, minimap, menus |
 | `js/pad.js` | controller and touch controls |
@@ -123,7 +163,13 @@ FPS.G.settings.weather = 'storm'; FPS.start();   // 'clear', 'night', 'fog', 'ra
 FPS.G.settings.rules = 'endless'; FPS.start();    // 'standard', 'endless', 'bossrush', 'hold', 'clear', 'escort'
 FPS.events.start('supply');  // or 'hold', 'generator', 'rescue', 'escape'
 FPS.G.settings.loadout = { surge: { q: 1, e: 0 } };   // second Q ability for that agent (0 or 1 per slot)
+await FPS.net.join('code', true);   // co-op: host a room (false = join it); then FPS.start() on the host starts everyone
+FPS.net.players;             // the other players, by seat; FPS.net.leave() leaves the room
 ```
+
+To test co-op on one PC, open the game in two tabs, host in one and join in the other, and step both with
+`FPS.sim()` in turn: a hidden tab does not run on its own. On a guest tab set `FPS.G.testing = true` by hand
+(the guest's run is started by the host, not by `FPS.start()`), or it saves credits and records.
 
 Runs started with `FPS.start()` never save credits or records.
 

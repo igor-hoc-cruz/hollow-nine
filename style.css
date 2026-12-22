@@ -64,6 +64,7 @@ kbd { font: inherit; font-size: 0.85em; padding: 1px 6px; border: 1px solid #3c4
 #wave { font-size: 22px; font-weight: 700; }
 #left { color: var(--dim); font-size: 14px; }
 #status { margin-top: 6px; font-size: 12px; color: var(--acid); }
+#team { margin-top: 6px; font-size: 13px; color: #4ad8ff; }   /* co-op: the other players' health */
 #status.danger { color: var(--blood); }
 #topright { position: absolute; right: 24px; top: 20px; text-align: right; }
 #minimap { display: block; width: auto; height: auto; max-width: 198px; max-height: 230px; margin-left: auto; border: 1px solid #2c3a31; image-rendering: pixelated; }
@@ -161,6 +162,17 @@ input[type=range] { width: 170px; border: 0; }
 #unlocks .card.owned { opacity: 1; border-color: var(--acid); }
 #credits { color: var(--amber); }
 .tip:empty { display: none; }
+/* Co-op room on the title screen. A guest cannot start a run, so its start buttons give way to a note. */
+#menu .panel { max-height: 96vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #33443a transparent; }   /* a low window can still reach every row */
+#menu h1 { white-space: nowrap; font-size: min(62px, 8.6vw); }   /* the scrollbar must not break the title in two */
+.settings.room { margin-top: 12px; }
+.settings.room button { padding: 6px 16px; margin: 0; }
+#room-code { font: inherit; width: 150px; padding: 4px 8px; background: #101712; color: var(--ink); border: 1px solid #33443a; text-transform: uppercase; }
+#room-code:focus-visible { border-color: var(--acid); outline: none; }
+#room-info { color: var(--amber); overflow-wrap: anywhere; }
+.guest-note { display: none; }
+body.guest .guest-note { display: block; }
+body.guest #btn-start, body.guest #btn-retry, body.guest #btn-again, body.guest #btn-restart { display: none; }
 .card { display: flex; flex-direction: column; gap: 10px; align-items: center; padding: 22px 14px; margin: 0; letter-spacing: 0.08em; }
 .card b { font-size: 18px; color: var(--acid); }
 .card span { font-size: 13px; color: var(--dim); line-height: 1.4; }

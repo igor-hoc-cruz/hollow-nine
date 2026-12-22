@@ -124,7 +124,8 @@ const player = {
 
   // from: { x, z } of whatever caused the damage (for the direction marker).
   damage(n, from) {
-    if (this.dead || G.god || G.state !== 'playing' || abilities.iframes > 0) return;
+    // A co-op run goes on while one player has the pause menu up, so that player can still be hurt.
+    if (this.dead || G.god || (G.state !== 'playing' && !(net.running && G.state === 'paused')) || abilities.iframes > 0) return;
     if (vehicle.driving) { vehicle.hit(n * 0.5); return; }   // the cab takes it
     n *= G.diff.dmg;
     const soak = Math.min(this.armor, n * 0.6);

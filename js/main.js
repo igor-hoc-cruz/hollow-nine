@@ -16,6 +16,8 @@
     storm: { amb: 0.4, sun: 0.2, fog: 2.3, torch: 2.2, bg: 0x161b21, rain: 2, lightning: true, speed: 1.15, ring: [22, 42], fire: 0.5 },
   };
   let ready = null;   // resolves once the model pack has loaded or failed
+  // In a co-op room the host's choices (map, difficulty, weather) rule the run for everyone; alone, the settings do.
+  const cfg = () => net.cfg || G.settings;
   let renderer, scene, camera, ambient, sun, last = 0, menuT = 0, choices = [], fpsN = 0, fpsT = 0;
   const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 };   // last pointer position, for free-mouse mode
 
@@ -169,7 +171,7 @@
       field: { amb: 3.9, sun: 2.3, bg: 0x7c8a94, fog: 0.0055, torch: 4 },    // open ground: see them coming from far off
     }[level.theme] || {};
     // Under a roof there is no rain: rain and storm become a power cut there.
-    const out = level.open, pickWx = WX[G.settings.weather] || WX.clear, w = !out && pickWx.rain ? WX.night : pickWx;
+    const out = level.open, pickWx = WX[cfg().weather] || WX.clear, w = !out && pickWx.rain ? WX.night : pickWx;
     G.wx = { speed: w.speed, fire: w.fire, ring: w.ring, rain: out ? w.rain || 0 : 0, lightning: out && !!w.lightning };
     G.ambientBase = t.amb * w.amb; sun.intensity = sunBase = t.sun * w.sun;
     player.spot.userData.base = t.torch * w.torch;
@@ -227,6 +229,7 @@
   function setState(s) {
     G.state = s;
     if (s !== 'playing') { G.input.fire = G.input.ads = false; audio.engine(-1); }
+    if (s !== 'playing' && net.running) G.input.keys = {};   // a co-op run goes on behind the menu: do not keep walking
     hud.screen(s);
   }
 
@@ -259,17 +262,21 @@
   }
 
   function startGame() {
+    // Co-op: the host's choices go to everyone. The horde maps, standard rules, no daily challenge.
+    if (net.host) net.start({ map: net.MAPS.includes(G.settings.map) ? G.settings.map : 'depot', difficulty: G.settings.difficulty, weather: G.settings.weather, rules: 'standard', daily: false });
+    const S = cfg();
     resetMods();
     G.stats = { score: 0, kills: 0, heads: 0, shots: 0, hits: 0, taken: 0, time: 0 };
     G.time = 0; G.shake = 0;
     G.wave = { n: 0, queue: [], spawnT: 0, breakT: 3, t: 0, blackAt: 0 };
-    G.diff = G.DIFFS[G.settings.difficulty] || G.DIFFS.normal;
+    G.diff = G.DIFFS[S.difficulty] || G.DIFFS.normal;
     G.objective = null;
     G.input.keys = {}; G.input.dx = G.input.dy = 0;
-    level.load(G.settings.map); hud.buildMap(); relight();
+    level.load(S.map); hud.buildMap(); relight();
     fx.reset(); enemies.reset(); player.reset(); weapons.reset(); pickups.reset(); abilities.reset(); vehicle.reset(); allies.reset();
     // Rules of the run. Missions need a huge map; the wall only knows standard and endless.
-    const want = G.settings.rules || 'standard';
+    if (net.on) player.pos.x += (net.me - 1) * 1.4;   // co-op: side by side, not inside each other
+    const want = S.rules || 'standard';
     G.rules = !level.horde || (level.wallZ && want !== 'endless') || (MISSIONS[want] && !level.big) ? 'standard' : want;
     G.totalWaves = !level.horde ? WAVES.length : G.rules === 'endless' ? Infinity : G.rules === 'bossrush' ? RUSH.length : MISSIONS[G.rules] ? 1 : HORDE.length;
     G.mission = null; G.missionLine = '';
@@ -278,7 +285,7 @@
     events.clear();
 
     // Agent, permanent unlocks, horde supplies and the daily challenge shape the run.
-    const un = load().unlocks || {}, d = G.daily = G.settings.daily ? dailyFor(today()) : null;
+    const un = load().unlocks || {}, d = G.daily = S.daily ? dailyFor(today()) : null;
     abilities.agent = abilities.AGENTS[G.settings.agent] ? G.settings.agent : 'surge';
     abilities.cdMult = un.study ? 0.8 : 1;
     abilities.pick = Object.assign({ q: 0, e: 0 }, (G.settings.loadout || {})[abilities.agent]);   // which Q and E this agent brings
@@ -307,7 +314,7 @@
   // Pays credits for the run and keeps the record for this map and difficulty. Scripted test runs save nothing.
   function bank(won) {
     const sv = load(), score = Math.round(G.stats.score), earned = Math.round(score / (level.horde ? 400 : 50)) * (G.daily ? 2 : 1);   // horde scores run far higher
-    const key = level.key + '/' + G.settings.difficulty + (G.rules === 'standard' ? '' : '/' + G.rules), old = (sv.records || {})[key] || { score: 0, wave: 0 };
+    const key = level.key + '/' + cfg().difficulty + (G.rules === 'standard' ? '' : '/' + G.rules) + (net.on ? '/coop' : ''), old = (sv.records || {})[key] || { score: 0, wave: 0 };
     const rec = { score: Math.max(old.score, score), wave: Math.max(old.wave, G.wave.n) };
     const daily = Object.assign({}, sv.daily);
     if (G.daily) daily[G.daily.date] = Math.max(daily[G.daily.date] || 0, score);
@@ -317,23 +324,66 @@
 
   function statsText(won) {
     const s = G.stats, acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0, b = bank(won);
-    return `${level.name}, ${G.settings.difficulty}${G.daily ? ', daily: ' + G.daily.names : ''}  ·  ${won ? 'Cleared' : 'Reached wave ' + G.wave.n + ' of ' + G.totalWaves}  ·  Score ${Math.round(s.score)}  ·  Record ${b.best}\n` +
+    return `${level.name}, ${cfg().difficulty}${net.on ? ', co-op' : ''}${G.daily ? ', daily: ' + G.daily.names : ''}  ·  ${won ? 'Cleared' : 'Reached wave ' + G.wave.n + ' of ' + G.totalWaves}  ·  Score ${Math.round(s.score)}  ·  Record ${b.best}\n` +
       `Kills ${s.kills}  ·  Headshots ${s.heads}  ·  Accuracy ${acc}%  ·  Time ${Math.floor(s.time / 60)}:${String(Math.floor(s.time % 60)).padStart(2, '0')}  ·  +${b.earned} credits`;
   }
 
-  G.onDeath = () => {
-    $('dead-stats').textContent = statsText(false);
-    setState('dead');
-    if (document.exitPointerLock) document.exitPointerLock();
-  };
-
-  G.winRun = () => win();   // called by the extraction event
-
+  // The run is lost. reason: what ended it, when it was not simply the player's death.
   function fail(reason) {
-    $('dead-stats').textContent = reason + '  ·  ' + statsText(false);
+    $('dead-stats').textContent = (reason ? reason + '  ·  ' : '') + statsText(false);
     setState('dead');
     if (document.exitPointerLock) document.exitPointerLock();
   }
+  G.lose = fail;
+
+  // Co-op: a downed player watches a team mate and gets up again after DOWN seconds; the run is only lost when
+  // everyone is down at the same moment (the host decides that, in net.js).
+  const DOWN = 30;
+  G.downT = 0;
+  G.onDeath = () => {
+    if (!net.running) return fail('');
+    G.downT = DOWN;
+    hud.banner('YOU ARE DOWN', `Back on your feet in ${DOWN} seconds, unless everyone falls.`);
+  };
+  function revive() {
+    const p = player, at = net.anyPos();   // beside someone who is still standing
+    Object.assign(p, { dead: false, hp: Math.round(p.maxHp / 2), roll: 0, onGround: true });
+    Object.assign(p.pos, { x: at.x, y: 0, z: at.z });
+    Object.assign(p.vel, { x: 0, y: 0, z: 0 });
+    abilities.iframes = 3;
+    hud.banner('BACK ON YOUR FEET', 'Half health. Stay close to the others.');
+    audio.pickup();
+  }
+
+  G.winRun = () => win();   // called by the extraction event, and in co-op by the host's word
+
+  // ---- co-op: what the host tells a guest (see net.js) ---------------------------------------
+
+  // The host started a run. No click led here, so the mouse is taken on the first click in the game.
+  G.begin = () => {
+    $('armoury').hidden = true;
+    startGame();
+    if (!G.noLock && document.pointerLockElement !== canvas) hud.banner('THE HOST STARTED THE RUN', 'Click in the game to take the mouse.');
+  };
+  G.onWave = m => {
+    if (G.state === 'upgrade') pickUpgrade(0);   // out of time: the first card
+    G.wave.n = m.n;
+    if (m.n > 1) pickups.refill();
+    waveBanner(m.n, m.boss, m.left);
+  };
+  G.onClear = n => {
+    G.stats.score += 500 * n;
+    abilities.sp++;
+    audio.waveClear();
+    offerUpgrades();
+  };
+  // The host is gone: whoever is still standing carries on alone, with the horde as it was.
+  G.hostLeft = () => {
+    if (G.state === 'menu' || G.state === 'dead' || G.state === 'won') return;
+    if (player.dead) return fail('The host left.');
+    Object.assign(G.wave, { acc: 0, t: 0, boss: null, eventAt: 0, escape: false });
+    hud.banner('THE HOST LEFT', 'You carry on alone.');
+  };
 
   // A point between lo and hi metres from the start that the player can actually walk to.
   function farSpot(lo, hi) {
@@ -385,12 +435,14 @@
   }
 
   function win() {
+    if (net.host) net.over(true);
     $('won-stats').textContent = statsText(true);
     setState('won');
     if (document.exitPointerLock) document.exitPointerLock();
   }
 
   G.onKill = (e, head) => {
+    if (net.by) return net.credit(e, head);   // co-op host: a guest's kill; it is scored on that guest's PC
     const s = G.stats, pts = Math.round(e.d.score * (head ? 1.5 : 1));
     s.kills++; s.score += pts; G.points += pts;
     if (head) s.heads++;
@@ -408,7 +460,13 @@
 
   // ---- waves and upgrades ----------------------------------------------------------------
 
+  function waveBanner(n, boss, left) {
+    hud.banner(n === G.totalWaves ? 'THE LAST HORDE' : 'WAVE ' + n, Object.hasOwn(BOSS_INTRO, boss) ? BOSS_INTRO[boss] : left + ' of the dead are coming');
+    audio.waveStart();
+  }
+
   function nextWave() {
+    if (G.state === 'upgrade') pickUpgrade(0);   // co-op: the wave did not wait any longer for this player's card
     if (level.horde) {
       const w = G.wave;
       w.n++; w.queue = []; w.spawnT = 1; w.t = 0; w.blackAt = 0; w.acc = 0;
@@ -418,10 +476,10 @@
       w.left = Math.round((HORDE[w.n - 1] || 1500 + (w.n - 8) * 150) * (level.wallZ ? 0.6 : 1) * G.diff.count * (G.daily ? G.daily.count : 1));
       w.boss = HORDE_BOSS[w.n] || (w.n > 8 && !level.wallZ ? RUSH[w.n % 4] : null);
       if (G.rules === 'bossrush') { w.left = 60 * w.n; w.boss = RUSH[w.n - 1]; }
-      if (level.wallZ || G.rules === 'bossrush') w.eventAt = 0;   // the wall, or the boss, is the only objective there
+      if (level.wallZ || G.rules === 'bossrush' || net.on) w.eventAt = 0;   // the wall, or the boss, is the only objective there; co-op has no events yet
       if (w.n > 1) pickups.refill();
-      hud.banner(w.n === G.totalWaves ? 'THE LAST HORDE' : 'WAVE ' + w.n, w.boss ? BOSS_INTRO[w.boss] : w.left + ' of the dead are coming');
-      audio.waveStart();
+      waveBanner(w.n, w.boss, w.left);
+      if (net.host) net.wave(w.n, w.left, w.boss);
       return;
     }
     const w = G.wave, def = WAVES[++w.n - 1], T = enemies.TYPES;
@@ -535,7 +593,7 @@
     hud.feed('UPGRADE  ' + choices[i].name, 'good');
     audio.ui();
     choices = [];
-    G.wave.breakT = 4;
+    if (net.running) net.picked(); else G.wave.breakT = 4;   // co-op: the host starts the wave once everyone has picked
     setState('playing');
     lock();
     // Some maps want a power switch thrown before the next wave comes.
@@ -562,6 +620,7 @@
 
   function waves(dt) {
     const w = G.wave;
+    if (net.guest) return;     // co-op: the waves are the host's
     if (G.objective) return;   // the next wave waits for the switch
     if (w.breakT > 0) { w.breakT -= dt; if (w.breakT <= 0) nextWave(); return; }
     w.t += dt;
@@ -591,8 +650,9 @@
         abilities.sp++;   // a skill point for every wave survived
         audio.waveClear();
         events.clear();
-        if (w.n >= G.totalWaves && (!level.exit || G.rules === 'bossrush')) win();
+        if (w.n >= G.totalWaves && (!level.exit || G.rules === 'bossrush' || net.on)) win();   // co-op ends on the last kill, without the run to the exit
         else if (w.n >= G.totalWaves) { w.escape = true; w.acc = 0; events.start('escape'); }   // the last wave ends with a run for the exit
+        else if (net.host) { net.clear(w.n); w.breakT = 40; offerUpgrades(); }   // co-op: everyone picks a card; the wave starts once all have, or after 40 s
         else offerUpgrades();
       }
       return;
@@ -634,12 +694,14 @@
         inp.dy += (ey > 0.88 ? (ey - 0.88) / 0.12 : ey < 0.12 ? -(0.12 - ey) / 0.12 : 0) * 500 * dt;
       }
     }
-    if (G.state === 'playing' || G.state === 'dead') {
+    // A co-op run never stops for one player's pause menu or card.
+    const run = G.state === 'playing' || (net.running && (G.state === 'paused' || G.state === 'upgrade'));
+    if (run || G.state === 'dead') {
       G.time += dt;
       if (G.state === 'playing') G.stats.time += dt;
       player.update(dt); weapons.update(dt); abilities.update(dt); enemies.update(dt); vehicle.update(dt); allies.update(dt); pickups.update(dt);
       level.update(dt, G.time); fx.update(dt);
-      if (G.state === 'playing') { waves(dt); events.update(dt); }
+      if (run) { waves(dt); events.update(dt); }
       // Home: between waves, standing inside the base mends you.
       if (level.big && G.wave.breakT > 0 && !player.dead && Math.hypot(player.pos.x - level.start.x, player.pos.z - level.start.z) < 13) player.hp = Math.min(player.maxHp, player.hp + 6 * dt);
       audio.update(dt);
@@ -651,6 +713,10 @@
       sun.intensity = sunBase * bolt;
       ambient.intensity = G.ambientBase * bolt * lerp(0.3, 1, level.dim) * (G.daily ? G.daily.dim : 1);
       player.applyCamera(camera, dt);
+      if (player.dead && net.running && run) {   // co-op: down, watching through a team mate's eyes until the count runs out
+        const others = net.spectate(camera);
+        if ((G.downT -= dt) <= 0 && others) revive();
+      }
     } else if (G.state === 'menu') {
       // Slow orbit around the arena behind the title screen.
       menuT += dt;
@@ -661,6 +727,7 @@
       level.update(dt, menuT);
       player.spot.intensity = 0;
     }
+    net.update(dt);
     hud.update(dt);
   }
 
@@ -716,6 +783,7 @@
     addEventListener('contextmenu', e => e.preventDefault());
     addEventListener('resize', applySettings);
     canvas.addEventListener('mousedown', e => {
+      audio.init();   // a co-op guest's run starts without a click of its own
       if (G.state !== 'playing') return;
       if (document.pointerLockElement !== canvas && !G.noLock) { lock(); return; }
       if (e.button === 0) inp.fire = inp.tap = true; else if (e.button === 2) inp.ads = true;
@@ -744,17 +812,23 @@
       else if (locked && G.state === 'paused') setState('playing');
     });
 
-    const begin = () => { audio.init(); audio.ui(); startGame(); lock(); };
+    const begin = () => { if (net.guest) return; audio.init(); audio.ui(); startGame(); lock(); };   // in a co-op room only the host starts a run
     for (const id of ['btn-start', 'btn-retry', 'btn-again', 'btn-restart']) $(id).addEventListener('click', begin);
     // Back to the title screen, to change agent, map or difficulty or to visit the armoury.
-    for (const el of document.querySelectorAll('.to-menu')) {
-      el.addEventListener('click', () => {
-        if (document.exitPointerLock) document.exitPointerLock();
-        if (document.fullscreenElement) document.exitFullscreen();
-        enemies.reset(); abilities.reset(); events.clear(); allies.reset();
-        setState('menu'); menuInfo();
-      });
-    }
+    const toMenu = G.toMenu = () => {
+      if (document.exitPointerLock) document.exitPointerLock();
+      if (document.fullscreenElement) document.exitFullscreen();
+      enemies.reset(); abilities.reset(); events.clear(); allies.reset();
+      setState('menu'); menuInfo();
+    };
+    for (const el of document.querySelectorAll('.to-menu')) el.addEventListener('click', () => { net.menu(); toMenu(); });
+    // Co-op room: host one or join one by its code. An invite link (…?room=code) joins on its own.
+    const code = () => $('room-code').value;
+    $('btn-host').addEventListener('click', () => { audio.init(); net.join(code(), true); });
+    $('btn-join').addEventListener('click', () => { audio.init(); net.join(code(), false); });
+    $('btn-leave').addEventListener('click', () => net.leave());
+    const invited = new URLSearchParams(location.search).get('room');
+    if (invited) { $('room-code').value = invited; net.join(invited, false); }
     for (const k of ['q', 'e']) {
       $('sel-' + k).addEventListener('change', e => {
         const all = Object.assign({}, G.settings.loadout), agent = G.settings.agent;
@@ -777,6 +851,15 @@
         menuInfo();
       });
     }
+  }
+
+  // The room line and buttons on the title screen; net.js calls this whenever the room changes.
+  function roomUi() {
+    $('room-info').textContent = net.info();
+    $('btn-host').hidden = $('btn-join').hidden = net.on;
+    $('btn-leave').hidden = !net.on;
+    $('room-code').disabled = net.on;
+    document.body.classList.toggle('guest', net.guest);   // a guest has no start button: the host starts the run
   }
 
   // ---- boot -----------------------------------------------------------------------------------
@@ -812,6 +895,7 @@
     camera.add(spot, spot.target);
     player.spot = spot;
 
+    net.init(scene, roomUi);
     level.init(scene); level.load(G.settings.map); relight(); abilities.init(scene); events.init(scene); vehicle.init(scene); allies.init(scene); fx.init(scene); enemies.init(scene); weapons.init(scene); pickups.init(scene); hud.init();
     resetMods();
     G.stats = { score: 0, kills: 0, heads: 0, shots: 0, hits: 0, taken: 0, time: 0 };
@@ -834,7 +918,7 @@
 
   window.FPS = {
     get ready() { return ready; },
-    G, player, weapons, enemies, level, pickups, fx,
+    G, player, weapons, enemies, level, pickups, fx, net,
     get camera() { return camera; },
     start() { G.noLock = G.testing = true; startGame(); return this.info(); },
     use: interact, cast: abilities.cast, abilities, events, vehicle, allies, pad, buy, build, levelUp, relight,
@@ -849,7 +933,7 @@
     // Point the view at a living enemy (by default the nearest); head = aim for the weak spot.
     aimAt(e, head = false) {
       const p = player;
-      if (!e) e = enemies.list.filter(x => !x.dead).sort((a, b) => a.dist - b.dist)[0];
+      if (!e) e = enemies.list.filter(x => !x.dead).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z))[0];
       if (!e) return null;
       const eye = p.eye(), k = 1 - e.crouch * 0.38;
       const tx = e.pos.x + (head ? Math.sin(e.yaw) * e.d.headF : 0), tz = e.pos.z + (head ? Math.cos(e.yaw) * e.d.headF : 0);
