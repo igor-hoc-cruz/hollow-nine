@@ -217,6 +217,7 @@ const vehicle = (() => {
 
   V.update = dt => {
     const p = player;
+    audio.engine(V.car ? Math.abs(V.car.v) / V.car.d.max : -1);
     for (const c of V.cars) if (c.hp > 0) drive(c, dt);
 
     // Mounted gun: hold fire to shoot; it heats up and jams until it has cooled.

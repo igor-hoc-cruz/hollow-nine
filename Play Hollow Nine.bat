@@ -6,4 +6,5 @@ cd /d "%~dp0"
 where python >nul 2>nul || (echo Python was not found. Play online instead: https://igor-hoc-cruz.github.io/hollow-nine/ & pause & exit /b 1)
 start "" "http://127.0.0.1:5737/"
 echo Hollow Nine is running at http://127.0.0.1:5737/  (close this window to stop it)
-python -m http.server 5737 --bind 127.0.0.1 >nul 2>nul
+rem A longer connection queue than Python's default of 5: the game asks for some fifty files at once.
+python -c "import http.server as h, socketserver as s; s.TCPServer.request_queue_size = 128; h.test(HandlerClass=h.SimpleHTTPRequestHandler, ServerClass=h.ThreadingHTTPServer, port=5737, bind='127.0.0.1')" >nul 2>nul

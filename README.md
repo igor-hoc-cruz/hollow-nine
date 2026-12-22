@@ -32,6 +32,13 @@ A first-person horror shooter for the browser, with two ways to play and three d
 
 Runs pay credits for permanent unlocks in the armoury; records are kept per map and difficulty; a daily
 challenge adds two modifiers for double credits.
+- **Rules** (title screen, horde maps): Standard (8 waves), Endless (the horde keeps growing and every wave past
+  the eighth brings a boss), Boss rush (the four bosses in a row), and three missions on the huge maps: hold the
+  base for four minutes, clear a sleeping nest at a beacon, or drive the pickup to a beacon across the map.
+- **Controller and touch**: a standard controller plays the whole game (left stick move, right stick look with a
+  light aim assist, triggers aim and fire, A jump, B crouch or slide, X reload, Y use, LB ability Q, RB grenade,
+  d-pad weapons, ultimate and mine, Start pause). On a touch screen a stick and round buttons appear.
+- **Music**: a synthesised track that adds a layer as the waves go by, with its own volume slider.
 - **Slide**: press crouch (C) while sprinting to slide: a burst of speed, low to the ground, that knocks the dead
   aside. Jump out of it to keep the speed.
 
@@ -44,7 +51,7 @@ falls back to its built-in box shapes.
 
 - **Online**: https://igor-hoc-cruz.github.io/hollow-nine/
 - **Locally: double-click `Play Hollow Nine.bat`.** It serves this folder on this PC only (Python's built-in
-  server, port 5737) and opens the game in your default browser, where the mouse is locked to the game and the
+  threaded server, port 5737) and opens the game in your default browser, where the mouse is locked to the game and the
   game goes fullscreen (both can be turned off in the pause menu). Close the black window to stop it.
   Opening `index.html` directly still works, but without the models: browsers do not load them from a plain file.
 - Or serve the folder with any static web server.
@@ -84,6 +91,7 @@ keys turn as well.
 | `js/allies.js` | rescued survivors who follow and shoot |
 | `js/pickups.js` | health, armour, ammo, grenades, weapon pickups |
 | `js/hud.js` | HUD, minimap, menus |
+| `js/pad.js` | controller and touch controls |
 | `js/main.js` | renderer, input, waves, upgrades, credits and armoury, daily challenge, settings, test hook |
 
 The maps are at the top of `js/level.js` (`ROWS` for Containment, the `grid(...)` call for Deep Storage); the
@@ -112,6 +120,7 @@ FPS.build('bar');            // or 'turret': place what was bought
 FPS.levelUp('q');            // spend a skill point (upgrade screen): 'q', 'e' or 'x'
 FPS.vehicle.use();           // get in or out of a vehicle, or on or off a gun, when one is in reach
 FPS.G.settings.weather = 'storm'; FPS.start();   // 'clear', 'night', 'fog', 'rain', 'storm'
+FPS.G.settings.rules = 'endless'; FPS.start();    // 'standard', 'endless', 'bossrush', 'hold', 'clear', 'escort'
 FPS.events.start('supply');  // or 'hold', 'generator', 'rescue', 'escape'
 FPS.G.settings.loadout = { surge: { q: 1, e: 0 } };   // second Q ability for that agent (0 or 1 per slot)
 ```

@@ -34,6 +34,13 @@
   const HORDE = [200, 350, 500, 700, 900, 1100, 1300, 1500];
   const HORDE_CAP = { low: 400, medium: 800, high: 1200 };
   const HORDE_BOSS = { 2: 'butcher', 4: 'hive', 6: 'shepherd', 8: 'titan' };   // a boss every second wave
+  const RUSH = ['butcher', 'hive', 'shepherd', 'titan'];                        // boss rush order; endless cycles through them
+  // Missions (settings.rules) replace the waves on the huge maps. rate: zombies rising per second, cap: most alive at once.
+  const MISSIONS = {
+    hold: { title: 'HOLD THE BASE', text: 'Four minutes. Do not let the fence fall.', rate: 26, cap: 500 },
+    clear: { title: 'CLEAR THE DISTRICT', text: 'A nest of them sleeps at the beacon. Wipe it out.', rate: 5, cap: 120 },
+    escort: { title: 'ESCORT THE TRUCK', text: 'Drive the pickup to the beacon. Lose it and the mission is over.', rate: 16, cap: 350 },
+  };
   const BOSS_INTRO = {
     butcher: 'The Butcher is coming. It lunges: keep your distance.',
     hive: 'The Hive is coming. It breeds draggers and bursts when it dies.',
@@ -147,7 +154,7 @@
     player.spot.castShadow = s.quality === 'high';
     camera.aspect = weapons.camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix(); weapons.camera.updateProjectionMatrix();
-    audio.setVolume(s.volume);
+    audio.setVolume(s.volume); audio.setMusic(s.music);
     for (const el of document.querySelectorAll('[data-set]')) {
       if (el.type === 'checkbox') el.checked = !!s[el.dataset.set]; else el.value = s[el.dataset.set];
     }
@@ -219,7 +226,7 @@
 
   function setState(s) {
     G.state = s;
-    if (s !== 'playing') G.input.fire = G.input.ads = false;
+    if (s !== 'playing') { G.input.fire = G.input.ads = false; audio.engine(-1); }
     hud.screen(s);
   }
 
@@ -245,6 +252,7 @@
   // mouse movement still turns the view, screen edges and arrow keys keep turning, Esc pauses.
   function freeMouse() {
     if (G.freeMouse) return;
+    if (G.touch || pad.active) { G.noLock = true; return; }   // no mouse to follow on a phone or with a controller
     G.freeMouse = G.noLock = true;
     canvas.style.cursor = 'crosshair';
     $('notice').hidden = false;
@@ -260,7 +268,11 @@
     G.input.keys = {}; G.input.dx = G.input.dy = 0;
     level.load(G.settings.map); hud.buildMap(); relight();
     fx.reset(); enemies.reset(); player.reset(); weapons.reset(); pickups.reset(); abilities.reset(); vehicle.reset(); allies.reset();
-    G.totalWaves = level.horde ? HORDE.length : WAVES.length;
+    // Rules of the run. Missions need a huge map; the wall only knows standard and endless.
+    const want = G.settings.rules || 'standard';
+    G.rules = !level.horde || (level.wallZ && want !== 'endless') || (MISSIONS[want] && !level.big) ? 'standard' : want;
+    G.totalWaves = !level.horde ? WAVES.length : G.rules === 'endless' ? Infinity : G.rules === 'bossrush' ? RUSH.length : MISSIONS[G.rules] ? 1 : HORDE.length;
+    G.mission = null; G.missionLine = '';
     G.points = 0;
     G.build = { bars: 0, turrets: 0, turretLv: 0 };   // barricades and turrets waiting to be placed; turret upgrades bought
     events.clear();
@@ -288,13 +300,14 @@
     if (d) { G.mods.loot *= d.loot; G.mods.melee *= d.melee; }
 
     setState('playing');
-    hud.banner('SITE HOLLOW-9', level.wallZ ? `${level.name}. They come from the north. Do not let them through. ${G.totalWaves} waves.` : level.horde ? `${level.name}. ${G.totalWaves} waves of the dead. Q, E and X are your abilities.` : `${level.name}. ${G.totalWaves} waves. Something is in the vents.`);
+    if (MISSIONS[G.rules]) hud.banner('SITE HOLLOW-9', `${level.name}. ${MISSIONS[G.rules].title}.`);
+    else hud.banner('SITE HOLLOW-9', level.wallZ ? `${level.name}. They come from the north. Do not let them through. ${G.totalWaves} waves.` : level.horde ? `${level.name}. ${G.totalWaves} waves of the dead. Q, E and X are your abilities.` : `${level.name}. ${G.totalWaves} waves. Something is in the vents.`);
   }
 
   // Pays credits for the run and keeps the record for this map and difficulty. Scripted test runs save nothing.
   function bank(won) {
     const sv = load(), score = Math.round(G.stats.score), earned = Math.round(score / (level.horde ? 400 : 50)) * (G.daily ? 2 : 1);   // horde scores run far higher
-    const key = level.key + '/' + G.settings.difficulty, old = (sv.records || {})[key] || { score: 0, wave: 0 };
+    const key = level.key + '/' + G.settings.difficulty + (G.rules === 'standard' ? '' : '/' + G.rules), old = (sv.records || {})[key] || { score: 0, wave: 0 };
     const rec = { score: Math.max(old.score, score), wave: Math.max(old.wave, G.wave.n) };
     const daily = Object.assign({}, sv.daily);
     if (G.daily) daily[G.daily.date] = Math.max(daily[G.daily.date] || 0, score);
@@ -315,6 +328,61 @@
   };
 
   G.winRun = () => win();   // called by the extraction event
+
+  function fail(reason) {
+    $('dead-stats').textContent = reason + '  ·  ' + statsText(false);
+    setState('dead');
+    if (document.exitPointerLock) document.exitPointerLock();
+  }
+
+  // A point between lo and hi metres from the start that the player can actually walk to.
+  function farSpot(lo, hi) {
+    const s = level.start, dist = level.field(level.cell(s.x, s.z));
+    for (let i = 0; i < 600; i++) {
+      const a = rand(6.28), d = rand(lo, hi), c = level.nearestFree(level.cell(s.x + Math.cos(a) * d, s.z + Math.sin(a) * d)), p = level.center(c);
+      if (dist[c] >= 0 && Math.hypot(p.x - s.x, p.z - s.z) > lo * 0.8) return p;
+    }
+    return { x: s.x, z: s.z };
+  }
+
+  function startMission() {
+    const def = MISSIONS[G.rules], m = G.mission = Object.assign({ kind: G.rules, t: 240 }, def);
+    if (m.kind === 'clear') {
+      Object.assign(m, farSpot(90, 130), { sleepers: [], awake: false });
+      for (let i = 0; i < 220; i++) {   // the nest: asleep until someone comes close
+        const a = rand(6.28), d = rand(26), c = level.center(level.nearestFree(level.cell(m.x + Math.cos(a) * d, m.z + Math.sin(a) * d))), e = enemies.spawn(enemies.rollType(5));
+        e.pos.x = c.x + rand(-0.6, 0.6); e.pos.z = c.z + rand(-0.6, 0.6); e.rise = 0; e.stag = 1e6;
+        m.sleepers.push(e);
+      }
+    } else if (m.kind === 'escort') Object.assign(m, farSpot(210, 280));
+    if (m.x !== undefined) events.mark(m.x, m.z);
+    hud.banner(def.title, def.text);
+    audio.waveStart();
+  }
+
+  function missionTick(dt) {
+    const m = G.mission, w = G.wave, p = player.pos, asleep = m.sleepers ? m.sleepers.filter(e => !e.dead).length : 0;
+    const dist = m.x === undefined ? 0 : Math.round(Math.hypot(m.x - p.x, m.z - p.z));
+    // The dead keep rising round the player for as long as the mission lasts.
+    w.acc = Math.min(w.acc + m.rate * dt, 3);
+    while (w.acc >= 1 && enemies.list.length < Math.min(HORDE_CAP[G.settings.quality] || 800, m.cap + asleep)) { enemies.spawn(enemies.rollType(m.kind === 'hold' ? 4 + Math.floor((240 - m.t) / 60) : 4)); w.acc--; }
+    if (m.kind === 'hold') {
+      m.t -= dt;
+      const b = level.wallHp(), pct = Math.round(b.hp / b.max * 100);
+      G.missionLine = `HOLD THE BASE  ·  ${Math.floor(m.t / 60)}:${String(Math.floor(m.t % 60)).padStart(2, '0')}  ·  fence ${pct}%`;
+      if (pct < 25) fail('The base fell.');
+      else if (m.t <= 0) { G.stats.score += 5000; win(); }
+    } else if (m.kind === 'clear') {
+      if (!m.awake && dist < 55) { m.awake = true; for (const e of m.sleepers) e.stag = 0; hud.banner('THEY ARE AWAKE', asleep + ' in the nest'); }
+      G.missionLine = `CLEAR THE DISTRICT  ·  ${asleep} left  ·  ${dist} m`;
+      if (!asleep) { G.stats.score += 5000; win(); }
+    } else {
+      const t = vehicle.cars.find(c => c.kind === 'truck');
+      G.missionLine = `ESCORT THE TRUCK  ·  ${dist} m  ·  truck ${Math.max(0, Math.round(t.hp / t.d.hp * 100))}%`;
+      if (t.hp <= 0) fail('The truck is lost.');
+      else if (vehicle.car === t && Math.hypot(t.x - m.x, t.z - m.z) < 9) { G.stats.score += 5000; win(); }
+    }
+  }
 
   function win() {
     $('won-stats').textContent = statsText(true);
@@ -345,11 +413,14 @@
       const w = G.wave;
       w.n++; w.queue = []; w.spawnT = 1; w.t = 0; w.blackAt = 0; w.acc = 0;
       w.eventAt = w.n >= 2 ? rand(10, 25) : 0;   // from wave 2 on, one event per wave
-      w.left = Math.round(HORDE[w.n - 1] * (level.wallZ ? 0.6 : 1) * G.diff.count * (G.daily ? G.daily.count : 1));
-      w.boss = HORDE_BOSS[w.n] || null;
-      if (level.wallZ) w.eventAt = 0;   // the wall is the only objective there
+      if (MISSIONS[G.rules]) return startMission();
+      // Past the eighth wave (endless) the horde keeps growing and every wave brings a boss.
+      w.left = Math.round((HORDE[w.n - 1] || 1500 + (w.n - 8) * 150) * (level.wallZ ? 0.6 : 1) * G.diff.count * (G.daily ? G.daily.count : 1));
+      w.boss = HORDE_BOSS[w.n] || (w.n > 8 && !level.wallZ ? RUSH[w.n % 4] : null);
+      if (G.rules === 'bossrush') { w.left = 60 * w.n; w.boss = RUSH[w.n - 1]; }
+      if (level.wallZ || G.rules === 'bossrush') w.eventAt = 0;   // the wall, or the boss, is the only objective there
       if (w.n > 1) pickups.refill();
-      hud.banner(w.n === HORDE.length ? 'THE LAST HORDE' : 'WAVE ' + w.n, w.boss ? BOSS_INTRO[w.boss] : w.left + ' of the dead are coming');
+      hud.banner(w.n === G.totalWaves ? 'THE LAST HORDE' : 'WAVE ' + w.n, w.boss ? BOSS_INTRO[w.boss] : w.left + ' of the dead are coming');
       audio.waveStart();
       return;
     }
@@ -494,6 +565,7 @@
     if (G.objective) return;   // the next wave waits for the switch
     if (w.breakT > 0) { w.breakT -= dt; if (w.breakT <= 0) nextWave(); return; }
     w.t += dt;
+    if (G.mission) return missionTick(dt);
     if (level.horde) {
       if (w.boss) { enemies.spawn(w.boss); w.boss = null; audio.warden(null); }
       if (w.escape) {   // extraction: they keep coming until the player gets out
@@ -519,7 +591,7 @@
         abilities.sp++;   // a skill point for every wave survived
         audio.waveClear();
         events.clear();
-        if (w.n >= G.totalWaves && !level.exit) win();
+        if (w.n >= G.totalWaves && (!level.exit || G.rules === 'bossrush')) win();
         else if (w.n >= G.totalWaves) { w.escape = true; w.acc = 0; events.start('escape'); }   // the last wave ends with a run for the exit
         else offerUpgrades();
       }
@@ -604,6 +676,7 @@
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
+    pad.update(dt);
     tick(dt);
     render();
     // Frames per second, averaged over half a second.
@@ -764,7 +837,7 @@
     G, player, weapons, enemies, level, pickups, fx,
     get camera() { return camera; },
     start() { G.noLock = G.testing = true; startGame(); return this.info(); },
-    use: interact, cast: abilities.cast, abilities, events, vehicle, allies, buy, build, levelUp, relight,
+    use: interact, cast: abilities.cast, abilities, events, vehicle, allies, pad, buy, build, levelUp, relight,
     // Advance the simulation by `sec` seconds in fixed steps, then draw one frame.
     step(sec = 1, dt = 1 / 60) { for (let t = 0; t < sec - 1e-9; t += dt) tick(dt); render(); return this.info(); },
     // One simulation step without drawing (for long scripted runs).

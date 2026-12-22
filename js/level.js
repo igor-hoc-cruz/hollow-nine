@@ -703,6 +703,7 @@ const level = (() => {
     const b = L.barricades.get(cell);
     if (!b) return;
     b.hp -= dmg;
+    audio.wood(L.center(cell));
     b.mesh.scale.y = 0.3 + 0.9 * Math.max(0, b.hp / b.max);   // it sags as it is torn apart
     b.mesh.position.y = b.mesh.scale.y / 2;
     if (b.hp > 0) return;

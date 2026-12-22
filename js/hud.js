@@ -131,7 +131,7 @@ const hud = (() => {
       const ev = events.cur;
       // The wall's health is always shown; the base's only once it is damaged and nothing else needs the line.
       const wh = level.wallCells.length ? level.wallHp() : null, wp = wh ? Math.round(wh.hp / wh.max * 100) : 100;
-      const line = level.wallZ ? `THE WALL: ${wp}%` : o ? `${o.text}  ·  ${Math.round(od)} m` : events.line() || (wp < 100 ? `BASE: ${wp}%` : '');
+      const line = level.wallZ ? `THE WALL: ${wp}%` : o ? `${o.text}  ·  ${Math.round(od)} m` : G.missionLine || events.line() || (wp < 100 ? `BASE: ${wp}%` : '');
       set('objective', line);
       cls('objective', 'danger', wp < 40 && (line.startsWith('THE WALL') || line.startsWith('BASE')));
       cls('hud', 'ghost', ab.hidden > 0);
@@ -142,7 +142,7 @@ const hud = (() => {
         : sw && od < 2.4 ? 'E: throw the switch' : w.reloadT > 0 ? 'RELOADING' : s.mag === 0 && s.reserve <= 0 ? 'NO AMMO: switch weapon' : s.mag <= Math.ceil(w.magSize(w.cur) * 0.25) && s.reserve > 0 ? 'R to reload' : '');
 
       const wave = G.wave, left = enemies.alive() + wave.queue.length + (wave.left || 0);
-      set('wave', wave.n ? `WAVE ${wave.n} / ${G.totalWaves}` : 'STAND BY');
+      set('wave', G.mission ? 'MISSION' : wave.n ? `WAVE ${wave.n}` + (isFinite(G.totalWaves) ? ` / ${G.totalWaves}` : '') : 'STAND BY');
       set('left', ev && ev.kind === 'escape' ? 'get to the exit' : o ? 'objective' : wave.breakT > 0 ? `next wave in ${Math.ceil(wave.breakT)}` : `${left} hostile${left === 1 ? '' : 's'}`);
       const hunted = enemies.hunting();
       set('status', hunted ? 'HUNTED' : 'UNDETECTED');
@@ -189,6 +189,7 @@ const hud = (() => {
         for (const q of d.parts) g.fillRect((q.cell % level.W) * S, Math.floor(q.cell / level.W) * S, S, S);
       }
       const mark = sw || ev;   // the switch to throw, or the event to reach
+      if (G.mission && G.mission.x !== undefined) { g.fillStyle = '#ffd24a'; g.fillRect(G.mission.x * k - 4, G.mission.z * k - 4, 8, 8); }   // mission beacon
       g.fillStyle = '#e8f0e0';
       for (const c of vehicle.cars) if (c.hp > 0) g.fillRect(c.x * k - 3, c.z * k - 3, 6, 6);          // vehicles
       g.fillStyle = '#9dff6a';

@@ -15,7 +15,8 @@ const assets = (() => {
     plastic: 'quaternius/PlasticBarrier', trash: 'quaternius/TrashBag_1',
   };
   const SPRITES = ['fire_01', 'flame_03', 'spark_04', 'magic_03', 'muzzle_02', 'star_06', 'light_02', 'explosion00', 'blackSmoke12'];
-  const SOUNDS = ['explosionCrunch_000', 'explosionCrunch_002', 'lowFrequency_explosion_000', 'forceField_001', 'laserSmall_002', 'impactMetal_002'];
+  const SOUNDS = ['explosionCrunch_000', 'explosionCrunch_002', 'lowFrequency_explosion_000', 'forceField_001', 'laserSmall_002', 'impactMetal_002',
+    'impactSoft_medium_000', 'impactSoft_medium_001', 'impactPunch_heavy_000', 'impactWood_medium_000', 'footstep_concrete_000', 'footstep_concrete_001', 'footstep_grass_000', 'footstep_grass_001'];
 
   const A = { models: {}, tex: {}, total: 0, done: 0 };
   const mats = new Map(), stood = new Map(), v = new THREE.Vector3(), n = new THREE.Vector3();
@@ -26,9 +27,11 @@ const assets = (() => {
     A.total = Object.keys(MODELS).length + SPRITES.length + SOUNDS.length;
     const step = () => { A.done++; if (onStep) onStep(A.done, A.total); if (A.done === A.total) resolve(); };
     const gl = new THREE.GLTFLoader(), tl = new THREE.TextureLoader();
-    for (const k in MODELS) gl.load(`assets/${MODELS[k]}.glb`, g => { g.scene.updateMatrixWorld(true); A.models[k] = g; step(); }, undefined, step);
-    for (const k of SPRITES) tl.load(`assets/fx/${k}.png`, t => { t.colorSpace = THREE.SRGBColorSpace; A.tex[k] = t; step(); }, undefined, step);
-    for (const k of SOUNDS) fetch(`assets/sfx/${k}.ogg`).then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) audio.addSample(k, b); }).catch(() => {}).then(step);
+    // A file that fails (a busy local server refuses connections now and then) is tried again twice before it is given up.
+    const fetched = (start, tries = 3) => new Promise(done => { const go = n => start(done, () => n > 1 ? setTimeout(go, 500, n - 1) : done(null)); go(tries); });
+    for (const k in MODELS) fetched((ok, fail) => gl.load(`assets/${MODELS[k]}.glb`, ok, undefined, fail)).then(g => { if (g) { g.scene.updateMatrixWorld(true); A.models[k] = g; } step(); });
+    for (const k of SPRITES) fetched((ok, fail) => tl.load(`assets/fx/${k}.png`, ok, undefined, fail)).then(t => { if (t) { t.colorSpace = THREE.SRGBColorSpace; A.tex[k] = t; } step(); });
+    for (const k of SOUNDS) fetched((ok, fail) => fetch(`assets/sfx/${k}.ogg`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(ok, fail)).then(d => { if (d) audio.addSample(k, d); step(); });
   });
 
   // A model's meshes as one plain triangle list in the model's own space. part: only the mesh of that name,

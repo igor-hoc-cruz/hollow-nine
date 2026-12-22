@@ -34,6 +34,9 @@ const audio = (() => {
     master = ac.createGain();
     master.gain.value = G.settings.volume;
     master.connect(ac.createDynamicsCompressor()).connect(ac.destination);
+    musicG = ac.createGain();
+    musicG.gain.value = G.settings.music === undefined ? 0.6 : G.settings.music;
+    musicG.connect(master);
     decode();
 
     nbuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
@@ -71,7 +74,8 @@ const audio = (() => {
   }
 
   // Distance fade and left/right pan for a world position ({x, z}); no position = full volume, centred.
-  function out(gain, pos) {
+  // bus: where the sound goes instead of the master output (the music has its own volume).
+  function out(gain, pos, bus) {
     let g = gain, pan = 0;
     if (pos && typeof player !== 'undefined') {
       const dx = pos.x - player.pos.x, dz = pos.z - player.pos.z, d = Math.hypot(dx, dz);
@@ -80,7 +84,7 @@ const audio = (() => {
     }
     const gn = ac.createGain(); gn.gain.value = g;
     const pn = ac.createStereoPanner(); pn.pan.value = pan;
-    gn.connect(pn).connect(master);
+    gn.connect(pn).connect(bus || master);
     return gn;
   }
 
@@ -94,26 +98,47 @@ const audio = (() => {
 
   // o: { type, f0, f1, dur, gain, pos, delay, att }
   function tone(o) {
-    if (!ok() || !room()) return;
+    if (!ok() || (!o.bus && !room())) return;   // music is never dropped by the limiter
     const t = ac.currentTime + (o.delay || 0);
     const osc = ac.createOscillator();
     osc.type = o.type || 'sine';
     osc.frequency.setValueAtTime(o.f0, t);
     if (o.f1) osc.frequency.exponentialRampToValueAtTime(o.f1, t + o.dur);
-    osc.connect(env(t, o.dur, o.att)).connect(out(o.gain === undefined ? 0.2 : o.gain, o.pos));
+    osc.connect(env(t, o.dur, o.att)).connect(out(o.gain === undefined ? 0.2 : o.gain, o.pos, o.bus));
     osc.start(t); osc.stop(t + o.dur + 0.05);
   }
 
   // o: { filter, f0, f1, q, dur, gain, pos, delay, att }
   function noise(o) {
-    if (!ok() || !room()) return;
+    if (!ok() || (!o.bus && !room())) return;
     const t = ac.currentTime + (o.delay || 0);
     const src = ac.createBufferSource(); src.buffer = nbuf; src.loop = true;
     const f = ac.createBiquadFilter(); f.type = o.filter || 'lowpass'; f.Q.value = o.q || 0.8;
     f.frequency.setValueAtTime(o.f0, t);
     if (o.f1) f.frequency.exponentialRampToValueAtTime(o.f1, t + o.dur);
-    src.connect(f).connect(env(t, o.dur, o.att)).connect(out(o.gain === undefined ? 0.3 : o.gain, o.pos));
+    src.connect(f).connect(env(t, o.dur, o.att)).connect(out(o.gain === undefined ? 0.3 : o.gain, o.pos, o.bus));
     src.start(t, Math.random()); src.stop(t + o.dur + 0.05);
+  }
+
+  // Music: a step sequencer, 16 steps to the bar and four bars round a minor progression. It only plays while a
+  // wave is on, and adds a layer as the waves go by: kick, bass, hat, snare, arpeggio, and a lead while a boss lives.
+  const ROOTS = [55, 55, 43.65, 49], ARP = [1, 1.5, 2, 3, 2, 1.5, 2, 1.5];
+  let musicG = null, mStep = 0, mAt = 0, eng = null;
+  function music() {
+    const w = G.wave;
+    if (!musicG || G.state !== 'playing' || !w || !w.n || w.breakT > 0) { mAt = 0; return; }
+    const lvl = G.mission ? 5 : Math.min(8, w.n), spb = 60 / (92 + lvl * 5) / 4, bus = musicG;
+    if (mAt < ac.currentTime) mAt = ac.currentTime + 0.05;
+    while (mAt < ac.currentTime + 0.15) {   // schedule a little ahead of the clock, so the beat never wobbles
+      const s = mStep % 16, root = ROOTS[(mStep >> 4) % 4], delay = mAt - ac.currentTime;
+      if (s % 4 === 0) tone({ f0: 120, f1: 40, dur: 0.16, gain: 0.5, delay, bus });
+      if (lvl >= 2 && [0, 3, 6, 10, 14].includes(s)) tone({ type: 'triangle', f0: root * 2, dur: spb * 2.2, gain: 0.3, delay, bus });
+      if (lvl >= 3 && s % 2) noise({ filter: 'highpass', f0: 7000, dur: 0.03, gain: 0.07, delay, bus });
+      if (lvl >= 4 && s % 8 === 4) noise({ filter: 'bandpass', f0: 1800, q: 0.7, dur: 0.12, gain: 0.16, delay, bus });
+      if (lvl >= 6) tone({ type: 'square', f0: root * 4 * ARP[s % 8], dur: spb * 0.9, gain: 0.03, delay, bus });
+      if (s % 8 === 0 && enemies.list.some(e => e.d.boss && !e.dead)) tone({ type: 'sawtooth', f0: root * 8, f1: root * 6, dur: spb * 6, gain: 0.045, delay, att: 0.05, bus });
+      mAt += spb; mStep++;
+    }
   }
 
   const SHOTS = {
@@ -130,7 +155,21 @@ const audio = (() => {
   return {
     init,
     addSample(name, data) { raw[name] = data; if (ac) decode(); },
-    slide() { if (ok()) noise({ filter: 'bandpass', f0: 1400, f1: 300, q: 0.8, dur: 0.7, gain: 0.3, att: 0.03 }); },
+    setMusic(v) { if (musicG) musicG.gain.value = v; },
+    // Engine hum while driving: v is the speed from 0 to 1, or -1 to switch it off.
+    engine(v) {
+      if (!ok()) return;
+      if (!eng && v >= 0) {
+        const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+        o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0;
+        o.connect(f).connect(g).connect(master); o.start();
+        eng = { o, g };
+      }
+      if (!eng) return;
+      eng.g.gain.setTargetAtTime(v < 0 ? 0 : 0.06 + 0.08 * v, ac.currentTime, 0.12);
+      if (v >= 0) eng.o.frequency.setTargetAtTime(42 + 75 * v, ac.currentTime, 0.12);
+    },
+    slide() { noise({ filter: 'bandpass', f0: 1400, f1: 300, q: 0.8, dur: 0.7, gain: 0.3, att: 0.03 }); },
     setVolume(v) { if (master) master.gain.value = v; },
     shot(kind) { SHOTS[kind](); },
     enemyShot(pos) { noise({ filter: 'bandpass', f0: 1300, f1: 500, dur: 0.11, gain: 0.5, pos }); tone({ f0: 170, f1: 60, dur: 0.08, gain: 0.25, pos }); },
@@ -142,11 +181,16 @@ const audio = (() => {
     },
     swap() { noise({ filter: 'bandpass', f0: 900, dur: 0.07, gain: 0.12 }); },
     casing() { tone({ f0: 4300, f1: 3100, dur: 0.05, gain: 0.03, delay: 0.35 + Math.random() * 0.15 }); },
-    step(loud) { noise({ f0: 320, f1: 110, dur: 0.08, gain: loud ? 0.2 : 0.11 }); },
+    step(loud) {
+      const name = (level.theme === 'forest' || level.theme === 'field' ? 'footstep_grass_00' : 'footstep_concrete_00') + (Math.random() < 0.5 ? 0 : 1);
+      if (!sample(name, loud ? 0.5 : 0.28, null, rand(0.9, 1.1))) noise({ f0: 320, f1: 110, dur: 0.08, gain: loud ? 0.2 : 0.11 });
+    },
+    wood(pos) { if (!sample('impactWood_medium_000', 0.7, pos, rand(0.8, 1.1))) noise({ f0: 500, f1: 150, dur: 0.12, gain: 0.35, pos }); },
     land() { noise({ f0: 260, f1: 70, dur: 0.16, gain: 0.3 }); },
     hurt() { tone({ type: 'sawtooth', f0: 170, f1: 80, dur: 0.22, gain: 0.22 }); noise({ f0: 900, f1: 200, dur: 0.12, gain: 0.25 }); },
     pickup() { tone({ f0: 660, dur: 0.08, gain: 0.14 }); tone({ f0: 990, dur: 0.14, gain: 0.14, delay: 0.07 }); },
     hit(kill, head) {
+      sample('impactSoft_medium_00' + (Math.random() < 0.5 ? 0 : 1), 0.35, null, rand(0.85, 1.2));   // the bullet landing
       tone({ type: 'triangle', f0: head ? 1900 : 1300, dur: 0.035, gain: 0.1 });
       if (kill) tone({ type: 'triangle', f0: 880, f1: 440, dur: 0.14, gain: 0.14, delay: 0.03 });
     },
@@ -171,7 +215,7 @@ const audio = (() => {
     spitter(pos) { tone({ type: 'square', f0: 240, f1: 520, dur: 0.3, gain: 0.14, pos }); noise({ filter: 'bandpass', f0: 700, q: 4, dur: 0.3, gain: 0.2, pos }); },
     stalker(pos) { noise({ filter: 'bandpass', f0: 2600, f1: 900, q: 5, dur: 0.45, gain: 0.3, pos, att: 0.08 }); tone({ f0: 1500, f1: 600, dur: 0.4, gain: 0.07, pos }); },
     matron(pos) { tone({ type: 'sawtooth', f0: 520, f1: 110, dur: 0.8, gain: 0.4, pos, att: 0.05 }); noise({ f0: 1200, f1: 200, dur: 0.6, gain: 0.3, pos }); },
-    melee() { noise({ f0: 500, f1: 150, dur: 0.12, gain: 0.35 }); },
+    melee() { sample('impactPunch_heavy_000', 0.6, null, rand(0.9, 1.1)); noise({ f0: 500, f1: 150, dur: 0.12, gain: 0.35 }); },
     arc() { if (sample('laserSmall_002', 0.3, null, rand(0.8, 1.3))) return; noise({ filter: 'bandpass', f0: rand(2500, 4500), q: 3, dur: 0.07, gain: 0.22 }); tone({ type: 'sawtooth', f0: rand(90, 130), dur: 0.07, gain: 0.12 }); },
     door(pos) { tone({ type: 'sawtooth', f0: 55, f1: 38, dur: 2.4, gain: 0.5, pos, att: 0.2 }); noise({ f0: 300, f1: 120, dur: 2.4, gain: 0.3, pos, att: 0.2 }); },
     clang(pos) { if (sample('impactMetal_002', 0.9, pos, rand(0.8, 1.1))) return; tone({ type: 'square', f0: 310, f1: 180, dur: 0.5, gain: 0.5, pos }); tone({ type: 'triangle', f0: 1240, f1: 900, dur: 0.7, gain: 0.25, pos }); noise({ f0: 2500, f1: 300, dur: 0.25, gain: 0.5, pos }); },
@@ -181,7 +225,13 @@ const audio = (() => {
     flame() { noise({ filter: 'bandpass', f0: rand(500, 900), q: 0.7, dur: 0.12, gain: 0.16 }); },
     sentry(pos) { noise({ filter: 'bandpass', f0: 2200, f1: 900, dur: 0.05, gain: 0.3, pos }); },
     thunder() { noise({ f0: 900, f1: 50, dur: 2.4, gain: 0.9, att: 0.03 }); tone({ f0: 70, f1: 28, dur: 1.8, gain: 0.6, delay: 0.1 }); },
-    moan(pos) { tone({ type: 'sawtooth', f0: rand(80, 130), f1: rand(55, 80), dur: rand(0.6, 1.3), gain: 0.16, pos, att: 0.15 }); },
+    // d: the kind's stats. Big bodies groan lower, screamers shriek, bloated and leaking ones gurgle.
+    moan(pos, d) {
+      const k = 1 / (d && d.scale || 1);
+      if (d && d.scream) { tone({ type: 'sawtooth', f0: 900, f1: 1500, dur: 0.5, gain: 0.1, pos, att: 0.05 }); return; }
+      if (d && (d.boom || d.leak)) noise({ filter: 'bandpass', f0: 260, f1: 140, q: 6, dur: 0.6, gain: 0.25, pos, att: 0.1 });
+      tone({ type: 'sawtooth', f0: rand(80, 130) * k, f1: rand(55, 80) * k, dur: rand(0.6, 1.3), gain: 0.16, pos, att: 0.15 });
+    },
     ui() { tone({ f0: 520, dur: 0.05, gain: 0.1 }); },
     click() { tone({ type: 'square', f0: 1200, dur: 0.02, gain: 0.05 }); },
     waveStart() { [110, 98, 73].forEach((f, i) => tone({ type: 'sawtooth', f0: f, dur: 0.5, gain: 0.2, delay: i * 0.28, att: 0.03 })); },
@@ -190,6 +240,7 @@ const audio = (() => {
     // Heartbeat at low health, plus random distant creaks and drips.
     update(dt) {
       if (!ok()) return;
+      music();
       // Danger: hunters close by, a boss alive, low health. It drives the pad and a heartbeat-like pulse.
       let want = 0;
       if (G.state === 'playing') {
@@ -204,7 +255,7 @@ const audio = (() => {
       if (moanT <= 0 && level.horde && enemies.list.length) {   // the horde is never quiet
         moanT = rand(0.35, 1.1);
         const e = pick(enemies.list);
-        if (e.dist < 30) this.moan(e.pos);
+        if (e.dist < 30) this.moan(e.pos, e.d);
       }
       pulseT -= dt;
       if (pulseT <= 0 && danger > 0.2) {

@@ -22,6 +22,8 @@ const events = (() => {
     ring.visible = e.kind === 'hold' || e.kind === 'escape'; ring.position.set(e.x, 0.06, e.z); ring.scale.setScalar(e.r);
   }
 
+  // A beacon on its own, for a mission's destination.
+  EV.mark = (x, z) => { beacon.visible = true; beacon.position.set(x, WALL_H / 2, z); };
   EV.clear = () => { EV.cur = null; enemies.goalB = null; for (const m of [beacon, crate, ring]) m.visible = false; };
 
   // A walkable spot the player can reach, between lo and hi metres away.

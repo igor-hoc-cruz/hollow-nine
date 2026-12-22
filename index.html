@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Hollow Nine</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20261222f">
+  <link rel="stylesheet" href="style.css?v=20261223b">
 </head>
 <body>
   <canvas id="view"></canvas>
@@ -70,6 +70,7 @@
       <p class="tip">Horde: thousands of slow dead. Keep moving, never get boxed in, burn barrels and bloaters, save the ultimate for when you are surrounded.</p>
       <div class="settings">
         <label>Mode <select data-set="map"><option value="depot">Horde: The Depot (huge)</option><option value="city">Horde: The Open City (huge)</option><option value="forest">Horde: The Forest (huge)</option><option value="wall">Defend the Wall</option><option value="yard">Horde: The Rail Yard</option><option value="depotOld">Horde: The Old Depot (small)</option><option value="containment">Classic: Containment</option><option value="deepstore">Classic: Deep Storage</option></select></label>
+        <label>Rules <select data-set="rules"><option value="standard">Standard: 8 waves</option><option value="endless">Endless</option><option value="bossrush">Boss rush</option><option value="hold">Mission: hold the base (huge maps)</option><option value="clear">Mission: clear the district (huge maps)</option><option value="escort">Mission: escort the truck (huge maps)</option></select></label>
         <label>Agent <select data-set="agent"><option value="surge">SURGE</option><option value="cinder">CINDER</option><option value="bulwark">BULWARK</option><option value="wraith">WRAITH</option><option value="tempest">TEMPEST</option></select></label>
         <label>Q ability <select id="sel-q"></select></label>
         <label>E ability <select id="sel-e"></select></label>
@@ -79,6 +80,7 @@
       <div class="settings">
         <label>Graphics <select data-set="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High (shadows)</option></select></label>
         <label>Volume <input data-set="volume" type="range" min="0" max="1" step="0.05"></label>
+        <label>Music <input data-set="music" type="range" min="0" max="1" step="0.05"></label>
         <label class="check"><input data-set="fullscreen" type="checkbox"> Fullscreen</label>
       </div>
       <p id="agent-info" class="tip"></p>
@@ -98,6 +100,7 @@
       <div class="settings col">
         <label>Mouse sensitivity <input data-set="sens" type="range" min="0.2" max="3" step="0.05"></label>
         <label>Volume <input data-set="volume" type="range" min="0" max="1" step="0.05"></label>
+        <label>Music <input data-set="music" type="range" min="0" max="1" step="0.05"></label>
         <label>Field of view <input data-set="fov" type="range" min="55" max="90" step="1"></label>
         <label>Graphics <select data-set="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High (shadows)</option></select></label>
         <label class="check"><input data-set="fullscreen" type="checkbox"> Fullscreen (keeps the mouse inside the game)</label>
@@ -150,22 +153,23 @@
     </div>
   </section>
 
-  <script src="vendor/three.min.js?v=20261222f"></script>
-  <script src="vendor/GLTFLoader.js?v=20261222f"></script>
-  <script src="js/ctx.js?v=20261222f"></script>
-  <script src="js/audio.js?v=20261222f"></script>
-  <script src="js/assets.js?v=20261222f"></script>
-  <script src="js/level.js?v=20261222f"></script>
-  <script src="js/fx.js?v=20261222f"></script>
-  <script src="js/player.js?v=20261222f"></script>
-  <script src="js/enemies.js?v=20261222f"></script>
-  <script src="js/weapons.js?v=20261222f"></script>
-  <script src="js/abilities.js?v=20261222f"></script>
-  <script src="js/events.js?v=20261222f"></script>
-  <script src="js/vehicle.js?v=20261222f"></script>
-  <script src="js/allies.js?v=20261222f"></script>
-  <script src="js/pickups.js?v=20261222f"></script>
-  <script src="js/hud.js?v=20261222f"></script>
-  <script src="js/main.js?v=20261222f"></script>
+  <script src="vendor/three.min.js?v=20261223b"></script>
+  <script src="vendor/GLTFLoader.js?v=20261223b"></script>
+  <script src="js/ctx.js?v=20261223b"></script>
+  <script src="js/audio.js?v=20261223b"></script>
+  <script src="js/assets.js?v=20261223b"></script>
+  <script src="js/level.js?v=20261223b"></script>
+  <script src="js/fx.js?v=20261223b"></script>
+  <script src="js/player.js?v=20261223b"></script>
+  <script src="js/enemies.js?v=20261223b"></script>
+  <script src="js/weapons.js?v=20261223b"></script>
+  <script src="js/abilities.js?v=20261223b"></script>
+  <script src="js/events.js?v=20261223b"></script>
+  <script src="js/vehicle.js?v=20261223b"></script>
+  <script src="js/allies.js?v=20261223b"></script>
+  <script src="js/pickups.js?v=20261223b"></script>
+  <script src="js/hud.js?v=20261223b"></script>
+  <script src="js/pad.js?v=20261223b"></script>
+  <script src="js/main.js?v=20261223b"></script>
 </body>
 </html>
