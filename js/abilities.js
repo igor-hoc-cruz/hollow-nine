@@ -292,6 +292,26 @@ const abilities = (() => {
   const flat = () => ({ x: -Math.sin(player.yaw), z: -Math.cos(player.yaw) });   // view direction on the ground
   const later = (t, fn) => A.queue.push({ t, fn });
   // A small machine built from boxes: [width, height, depth, x, y, z, material].
+  // The android wears the mech model. It is skinned, so there is one: a second android at the same time gets the boxes.
+  function mech() {
+    const src = assets.models.mech;
+    if (!src) return null;
+    if (!src.rig) {
+      const rig = new THREE.Group(), mixer = new THREE.AnimationMixer(src.scene), acts = {};
+      assets.fit(src.scene, 3);
+      src.scene.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      rig.add(src.scene);
+      for (const n of ['Idle', 'Run', 'Punch']) { const c = THREE.AnimationClip.findByName(src.animations, n); if (c) acts[n] = mixer.clipAction(c); }
+      Object.assign(rig.userData, { mixer, acts, now: null });
+      src.rig = rig;
+    }
+    if (src.rig.parent) return null;
+    scene.add(src.rig);
+    return src.rig;
+  }
+  // The picture each kind of skill shows on the skill bar (files in assets/icons).
+  A.ICON = { bolt: 'bow', nova: 'exploding', blast: 'star', rain: 'arrow_reserve', zone: 'hexagon', ring: 'spinner', aura: 'campfire', dash: 'fastForward', blink: 'arrow_right', heal: 'suit_hearts',
+    turret: 'structure_tower', bars: 'structure_wall', mine: 'warning', drone: 'signal3', android: 'pawns', storm: 'fire', pull: 'hexagon_in', vanish: 'hand', lure: 'flag_triangle' };
   const figure = (parts, mat) => { const g = new THREE.Group(); for (const [w, h, d, x, y, z, m] of parts) { const b = new THREE.Mesh(BOX, m || mat); b.scale.set(w, h, d); b.position.set(x, y, z); g.add(b); } scene.add(g); return g; };
 
   // What a skill does to one enemy besides damage.
@@ -475,9 +495,9 @@ const abilities = (() => {
     android(p, k, w, m) {
       const f = flat(), n = p.n || 1;
       for (let i = 0; i < n; i++) {
-        const mesh = p.hound
+        const mesh = (!p.hound && mech()) || (p.hound
           ? figure([[0.36, 0.4, 1.0, 0, 0.55, 0], [0.26, 0.26, 0.34, 0, 0.75, 0.6], [0.1, 0.1, 0.04, 0, 0.8, 0.78, EYE], [0.1, 0.5, 0.1, 0.14, 0.25, 0.35], [0.1, 0.5, 0.1, -0.14, 0.25, 0.35], [0.1, 0.5, 0.1, 0.14, 0.25, -0.35], [0.1, 0.5, 0.1, -0.14, 0.25, -0.35]], GUN)
-          : figure([[0.9, 1.1, 0.55, 0, 1.75, 0], [0.5, 0.45, 0.45, 0, 2.55, 0], [0.34, 0.1, 0.04, 0, 2.58, 0.24, EYE], [0.3, 1.1, 0.3, 0.62, 1.7, 0], [0.3, 1.1, 0.3, -0.62, 1.7, 0], [0.34, 1.2, 0.36, 0.24, 0.6, 0], [0.34, 1.2, 0.36, -0.24, 0.6, 0]], GUN);
+          : figure([[0.9, 1.1, 0.55, 0, 1.75, 0], [0.5, 0.45, 0.45, 0, 2.55, 0], [0.34, 0.1, 0.04, 0, 2.58, 0.24, EYE], [0.3, 1.1, 0.3, 0.62, 1.7, 0], [0.3, 1.1, 0.3, -0.62, 1.7, 0], [0.34, 1.2, 0.36, 0.24, 0.6, 0], [0.34, 1.2, 0.36, -0.24, 0.6, 0]], GUN));
         mesh.scale.setScalar(p.big || 1);
         A.bots.push({ src: p, x: player.pos.x + f.x * 2 + i - n / 2, z: player.pos.z + f.z * 2, t: m ? Infinity : p.life * w, dmg: p.dmg * k, r: p.r, speed: p.speed || 4.5, guns: (p.guns || 0) * k, cool: 0, shot: 0, seek: 0, goal: null, mesh });
       }
@@ -714,6 +734,12 @@ const abilities = (() => {
         b.x = pos.x; b.z = pos.z;
       }
       b.mesh.position.set(b.x, Math.abs(Math.sin(G.time * 9)) * 0.06, b.z); b.mesh.rotation.y = Math.atan2(dx, dz);
+      const u = b.mesh.userData;
+      if (u.mixer) {   // the mech model: run to them, punch when in reach
+        const want = b.cool > 0.25 ? 'Punch' : dist > (g ? b.r * 0.6 : 2) ? 'Run' : 'Idle';
+        if (u.now !== want && u.acts[want]) { if (u.acts[u.now]) u.acts[u.now].fadeOut(0.15); u.acts[want].reset().fadeIn(0.15).play(); u.now = want; }
+        u.mixer.update(dt);
+      }
       if (g && dist < b.r && b.cool <= 0) {   // a blow that lands on everything in reach
         b.cool = 0.6;
         around(b.x, b.z, b.r, e => enemies.damage(e, b.dmg, { dx: e.pos.x - b.x, dz: e.pos.z - b.z, boom: true }));

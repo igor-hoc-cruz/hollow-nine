@@ -15,6 +15,13 @@ const assets = (() => {
     plastic: 'quaternius/PlasticBarrier', trash: 'quaternius/TrashBag_1', hydrant: 'quaternius/FireHydrant', couch: 'quaternius/Couch',
     pallet: 'quaternius/Pallet', cinder: 'quaternius/CinderBlock', crateRed: 'quaternius/Container_Red', crateGreen: 'quaternius/Container_Green',
     tower: 'quaternius/WaterTower', zRib: 'quaternius/Zombie_Ribcage',
+    // Second and third tier of each weapon line (first tier too for the blades and the launcher).
+    knife1: 'guns/knife1', knife2: 'guns/knife2', knife3: 'guns/knife3', axe1: 'guns/axe1', axe2: 'guns/axe2', axe3: 'guns/axe3',
+    pistol2: 'guns/pistol2', pistol3: 'guns/pistol3', smg2: 'guns/smg2', smg3: 'guns/smg3', shotgun2: 'guns/shotgun2', shotgun3: 'guns/shotgun3',
+    rifle2: 'guns/rifle2', rifle3: 'guns/rifle3', launcher1: 'guns/launcher1', launcher2: 'guns/launcher2',
+    // Bigger bodies for the special dead and the bosses, the android, and the three operator bodies of the title screen.
+    mOrc: 'monsters/Orc_Skull', mDemon: 'monsters/Demon', mYeti: 'monsters/Yeti', mAlien: 'monsters/Alien', mTribal: 'monsters/Tribal', mBlue: 'monsters/BlueDemon',
+    mech: 'mech/Leela', op0: 'toon/Soldier', op1: 'toon/Hazmat', op2: 'toon/Enemy',
   };
   const SPRITES = ['fire_01', 'flame_03', 'spark_04', 'magic_03', 'muzzle_02', 'star_06', 'light_02', 'explosion00', 'blackSmoke12', 'smoke_05', 'twirl_02', 'flare_01', 'slash_02', 'trace_05'];
   const SOUNDS = ['explosionCrunch_000', 'explosionCrunch_002', 'lowFrequency_explosion_000', 'forceField_001', 'laserSmall_002', 'impactMetal_002',
@@ -86,6 +93,19 @@ const assets = (() => {
     A.models[name].scene.traverse(m => { if (m.isMesh && m.material.map) map = m.material.map; });
     if (!mats.has(map)) mats.set(map, new THREE.MeshLambertMaterial({ map }));
     return mats.get(map);
+  };
+
+  // Scale a skinned model to `tall` metres. Its raw mesh is in other units, so the posed skin is what gets measured.
+  A.fit = (root, tall) => {
+    const v = new THREE.Vector3();
+    let lo = Infinity, hi = -Infinity;
+    root.updateMatrixWorld(true);
+    root.traverse(o => {
+      if (!o.isSkinnedMesh) return;
+      o.frustumCulled = false;
+      for (let i = 0; i < o.geometry.attributes.position.count; i += 5) { o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); }
+    });
+    if (hi > lo) root.scale.multiplyScalar(tall / (hi - lo));
   };
 
   // A copy of a whole model for one-off objects, sized so its longest side is `size` metres, standing on the ground.

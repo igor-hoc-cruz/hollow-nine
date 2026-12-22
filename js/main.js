@@ -102,6 +102,12 @@
   // Each operator's look in first person: [gloves, sleeves].
   const SKINS = { pyro: [0x2a1a14, 0xb0401c], volt: [0x1c2230, 0x2e6ad0], mech: [0x2a2d31, 0x6a7078], frost: [0x22303a, 0x9fd8ff], medic: [0xe8e8e0, 0x2f8a5a],
     shade: [0x0c0c10, 0x2a1a3a], breaker: [0x3a2a1a, 0xc8a020], warden: [0x1a2a1a, 0x4b5a3a], hunter: [0x4a3a26, 0x6a4a2a], oracle: [0xe8dcc0, 0xd0a040] };
+  // Pictures (assets/icons) for the tree's nodes and the trader's rows.
+  const ICON = n => `assets/icons/${n}.png`;
+  const NODE_ICON = { hp: 'suit_hearts', armor: 'shield', tough: 'dice_shield', regen: 'flask_full', cash: 'dollar', xp: 'book_open', speed: 'fastForward', cd: 'hourglass', reach: 'arrow_cross', ammo: 'pouch',
+    ult: 'crown_a', wdmg: 'target', spow: 'fire', reload: 'arrow_clockwise', melee: 'sword', aim: 'card_target', root: 'character', apex: 'award', inf: 'tag_infinite' };
+  const SHOP_ICON = { knife: 'sword', axe: 'dice_sword', pistol: 'target', smg: 'tokens_stack', shotgun: 'card_target', rifle: 'zoomIn', arc: 'power', launcher: 'exploding',
+    ammo: 'pouch', med: 'suit_hearts', armor: 'shield', mines: 'warning', bars: 'structure_wall', turret: 'structure_tower', turretUp: 'wrench', repair: 'resource_iron', service: 'gear' };
   const TRADER = 50;   // seconds the trader stays open between waves
   const WKEYS = ['Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];   // the eight weapon lines
   // An item the shop does not sell here, or that is used up.
@@ -147,11 +153,48 @@
     scene.fog.color.copy(scene.background); scene.fog.density = t.fog * w.fog;
   }
 
+  // Title screen: the chosen operator, turning slowly. Three bodies and ten colour schemes make the ten skins.
+  let opView = null;
+  function opPreview() {
+    const cv = $('op-view'), i = Math.max(0, Object.keys(abilities.OPS).indexOf(G.settings.op)), src = assets.models['op' + i % 3], skin = SKINS[G.settings.op] || SKINS.pyro;
+    cv.hidden = !src;
+    if (!src) return;
+    if (!opView) {
+      const r = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true }), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, cv.width / cv.height, 0.1, 20);
+      const key = new THREE.DirectionalLight(0xfff0dd, 2.6);
+      key.position.set(1.5, 2.5, 2);
+      sc.add(new THREE.HemisphereLight(0xdfe6ee, 0x2a2024, 2.4), key);
+      cam.position.set(0, 1.05, 4.6); cam.lookAt(0, 0.95, 0);
+      opView = { sc, body: null, mixer: null };
+      const spin = () => {
+        requestAnimationFrame(spin);
+        if (G.state !== 'menu' || !opView.body) return;
+        opView.body.rotation.y += 0.012; opView.mixer.update(1 / 60);
+        r.render(sc, cam);
+      };
+      spin();
+    }
+    if (!src.shown) {   // first time this body is shown: size it and remember its colours
+      assets.fit(src.scene, 1.85);
+      src.scene.traverse(o => { for (const m of o.isMesh ? [].concat(o.material) : []) if (!m.userData.base) m.userData.base = m.color.clone(); });
+      src.shown = { mixer: new THREE.AnimationMixer(src.scene) };
+      const idle = THREE.AnimationClip.findByName(src.animations, 'Idle');
+      if (idle) src.shown.mixer.clipAction(idle).play();
+    }
+    // The body comes holding every weapon at once: each operator keeps one.
+    const held = ['ShortCannon', 'Sniper', 'SMG', 'Shotgun', 'Pistol', 'Knife_1', 'RocketLauncher', 'AK', 'Sniper_2', 'Revolver'][i];
+    src.scene.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && /^(AK|GrenadeLauncher|Knife|Pistol|Revolver|RocketLauncher|ShortCannon|Shotgun|Shovel|SMG|Sniper)/.test(o.parent.name)) o.visible = o.parent.name === held; });
+    src.scene.traverse(o => { for (const m of o.isMesh ? [].concat(o.material) : []) m.color.copy(/Main|Enemy_Red/.test(m.name) ? new THREE.Color(skin[1]) : /Pants|^Grey$/.test(m.name) ? new THREE.Color(skin[0]).lerp(m.userData.base, 0.35) : m.userData.base); });
+    if (opView.body !== src.scene) { if (opView.body) opView.sc.remove(opView.body); opView.sc.add(src.scene); opView.body = src.scene; }
+    opView.mixer = src.shown.mixer;
+  }
+
   // Title screen: record for the chosen map and difficulty, credits, agent blurb, today's challenge.
   function menuInfo() {
     const sv = load(), rec = (sv.records || {})[G.settings.map + '/' + G.settings.difficulty], d = dailyFor(today());
     $('best').textContent = (rec ? `Record here: score ${rec.score}, wave ${rec.wave}` : 'No record here yet') + `  ·  Credits ${sv.credits || 0}`;
     // Operator and subclass: the subclass list follows the operator; the tip lists the four skills.
+    opPreview();
     const ops = abilities.OPS, op = ops[G.settings.op] ? G.settings.op : 'pyro', subs = ops[op].subs, sel = $('sel-sub');
     const sub = subs[(G.settings.subs || {})[op]] ? G.settings.subs[op] : Object.keys(subs)[0];
     sel.textContent = '';
@@ -477,10 +520,11 @@
   const nearShop = () => level.shop && Math.hypot(level.shop.x - player.pos.x, level.shop.z - player.pos.z) < 4;
 
   // One row of a screen: a button with a title, a line of text and a price or state on the right.
-  function row(box, title, text, right, off, done, act) {
+  function row(box, title, text, right, off, done, act, icon) {
     const b = document.createElement('button');
-    b.className = 'card' + (done ? ' owned' : '');
+    b.className = 'card' + (done ? ' owned' : '') + (icon ? ' ico' : '');
     b.disabled = off;
+    if (icon) { const im = document.createElement('img'); im.src = ICON(icon); im.alt = ''; b.appendChild(im); }
     for (const [tag, t] of [['b', title], ['span', text], ['i', right]]) { const el = document.createElement(tag); el.textContent = t; b.appendChild(el); }
     b.addEventListener('click', act);
     box.appendChild(b);
@@ -500,10 +544,10 @@
     $('cash').textContent = `$ ${Math.floor(G.points)}`;
     for (const k of w.ORDER) {
       const t = w.inv[k].tier, next = w.TIERS[k][t], cost = w.price(k);
-      if (!next) { row(box, w.DEFS[k].name, 'The best of its line', 'MAX', true, true, () => {}); continue; }
-      row(box, (t ? w.DEFS[k].name + '  →  ' : '') + next[0], next[2] + (t ? '. Replaces your ' + w.DEFS[k].name : ''), '$ ' + cost, G.points < cost, false, () => buy(k));
+      if (!next) { row(box, w.DEFS[k].name, 'The best of its line', 'MAX', true, true, () => {}, SHOP_ICON[k]); continue; }
+      row(box, (t ? w.DEFS[k].name + '  →  ' : '') + next[0], next[2] + (t ? '. Replaces your ' + w.DEFS[k].name : ''), '$ ' + cost, G.points < cost, false, () => buy(k), SHOP_ICON[k]);
     }
-    for (const it of SUPPLIES) if (!unsold(it)) row(box, it.id === 'turretUp' ? `${it.name} ${G.build.turretLv + 1} of 3` : it.name, it.desc, '$ ' + it.cost, G.points < it.cost, false, () => buy(it.id));
+    for (const it of SUPPLIES) if (!unsold(it)) row(box, it.id === 'turretUp' ? `${it.name} ${G.build.turretLv + 1} of 3` : it.name, it.desc, '$ ' + it.cost, G.points < it.cost, false, () => buy(it.id), SHOP_ICON[it.id]);
   }
 
   // Buy a weapon line's next step, or a supply. Works from the trader screen (and from the test hook).
@@ -543,7 +587,9 @@
       const info = ab.nodeInfo(n), color = ab.BRANCHES[n.branch][1], last = n.id === 50, owned = last ? ab.inf > 0 : ab.own.has(n.id), open = ab.open(n), big = n.id === 0 || n.id >= 49;
       const g = el(svg, 'g', { class: 'node' + (owned ? ' owned' : '') + (open ? ' open' : ''), transform: `translate(${n.x} ${n.y})` });
       el(g, 'circle', { r: big ? 23 : 16, fill: owned ? color : '#0b0f0d', stroke: color });
-      el(g, 'text', {}, last && ab.inf ? '∞' + ab.inf : info.sign);
+      const pic = NODE_ICON[n.eff], sz = big ? 28 : 20;   // skill nodes keep their number; the rest show a picture
+      if (pic) el(g, 'image', { href: ICON(pic), x: -sz / 2, y: -sz / 2 - (last && ab.inf ? 4 : 0), width: sz, height: sz });
+      if (!pic || (last && ab.inf)) el(g, 'text', pic ? { y: 15, class: 'count' } : {}, pic ? ab.inf : info.sign);
       el(g, 'title', {}, `${info.name}: ${info.text}`);
       const tip = `${info.name}  ·  ${info.text}  ·  ` + (open ? (ab.sp > 0 ? 'CLICK TO SPEND A POINT' : 'no points to spend') : owned ? 'OWNED' : 'LOCKED: needs the node below it');
       g.addEventListener('mouseenter', () => { $('tree-tip').textContent = tip; });
@@ -877,7 +923,7 @@
     const startBtn = $('btn-start'), startText = startBtn.textContent;
     startBtn.disabled = true;
     ready = assets.load((n, of) => { startBtn.textContent = `LOADING ${Math.round(n / of * 100)}%`; }).then(() => {
-      enemies.useModels(); weapons.useModels();
+      enemies.useModels(); weapons.useModels(); opPreview();
       const tower = assets.clone('tower', 11);   // a landmark beside the trader, to find the stall from far off
       if (tower) { tower.position.set(4.5, 0, -3); kiosk.add(tower); }
       startBtn.disabled = false; startBtn.textContent = startText;

@@ -249,3 +249,19 @@ body.guest #btn-start, body.guest #btn-retry, body.guest #btn-again, body.guest 
 #tree-tip { min-height: 2.6em; }
 @keyframes nodepulse { 50% { stroke-opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { #tree-svg .node.open circle { animation: none; } }
+
+/* Pictures from the icon packs: skill bar, trader rows, tree nodes. */
+#abil > div { grid-template-columns: auto auto 1fr; }
+#abil img { grid-column: 2; grid-row: 1 / span 2; width: 22px; height: 22px; opacity: 0.9; }
+#abil b, #abil i { grid-column: 3; }
+.rows .card.ico { grid-template-columns: 30px 1fr auto; }
+.rows .card.ico img { grid-column: 1; grid-row: 1 / span 2; width: 26px; height: 26px; opacity: 0.85; }
+.rows .card.ico b, .rows .card.ico span { grid-column: 2; }
+.rows .card.ico i { grid-column: 3; }
+#tree-svg .node image { pointer-events: none; }
+#tree-svg .node.owned image { filter: brightness(0); }
+#tree-svg .node text.count { font-size: 11px; }
+/* The operator on the title screen. */
+#op-view { display: block; width: 111px; height: 150px; margin: 10px auto -8px; }
+#op-view[hidden] { display: none; }
+@media (max-height: 820px) { #op-view { display: none; } }

@@ -43,6 +43,8 @@ A first-person horror shooter for the browser, with two ways to play and three d
 - **Summons**: a skill's mastery node makes its drones, turrets, androids and hounds stay for good; casting again
   retires the oldest. The drone subclass keeps at most two scouts (long range, slow shots) and two shotgun drones
   (area damage); its ultimate sends three flame drones off to hunt.
+- **Models**: each of the 24 weapons has its own model, the special dead and the bosses wear bigger bodies, the
+  android is a walking mech, and the title screen shows the chosen operator in its colours.
 - **Money and the trader**: every kill pays. Between waves the trader (marked `$$$` on the radar; a walk away on the
   huge maps) sells weapons, ammunition, medkits, armour, mines, barricades and turrets for 50 seconds; Enter calls
   the next wave sooner.
@@ -70,7 +72,7 @@ challenge adds two modifiers for double credits.
 - **Online co-op**: two to four players in one horde, joined by a room code. See "Co-op" below.
 
 Plain HTML and JavaScript, no build step. Three.js r159 is the only library (`vendor/`, loaded locally).
-Models, effect sprites and a few sounds are by Quaternius and Kenney (CC0, see `assets/CREDITS.txt`); the rest of the sound is
+Models, icons, effect sprites and a few sounds are by Quaternius and Kenney (CC0, see `assets/CREDITS.txt`); the rest of the sound is
 synthesised and the level textures are drawn on canvases at start-up. If the asset files cannot load, the game
 falls back to its built-in box shapes.
 

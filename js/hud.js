@@ -102,6 +102,7 @@ const hud = (() => {
 
       // Skill bar: three cooldowns and the ultimate's charge; the XP bar and the money.
       const ab = abilities, cost = ab.ultCost();
+      for (const k of [1, 2, 3, 4]) { const im = $('ab-' + k + '-i'), src = `assets/icons/${ab.ICON[ab.def(k)[2]] || 'star'}.png`; if (im.getAttribute('src') !== src) im.src = src; }
       for (const k of [1, 2, 3]) {
         set('ab-' + k + '-n', ab.def(k)[0]);
         set('ab-' + k + '-s', !ab.unlocked(k) ? `LOCKED ${ab.spent}/${k * ab.UNLOCK}` : ab.cd[k] > 0 ? Math.ceil(ab.cd[k]) + 's' : 'READY');

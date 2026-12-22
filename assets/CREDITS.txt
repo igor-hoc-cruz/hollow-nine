@@ -9,3 +9,10 @@ blaster/     Blaster Kit 2.1 by Kenney: the four special weapons
 fx/          Particle Pack and Smoke Particles by Kenney
 sfx/         Sci-fi Sounds by Kenney
              and Impact Sounds by Kenney
+guns/        Ultimate Guns Pack and Modular Weapons Pack by Quaternius: the second and third tier of
+             each weapon line and the blades (converted from .obj to .glb); Toon Shooter Game Kit by
+             Quaternius: the first two launchers
+monsters/    Ultimate Monsters by Quaternius: the bodies of the special dead and the bosses
+mech/        Animated Mech Pack by Quaternius: the android
+toon/        Toon Shooter Game Kit by Quaternius: the operator on the title screen
+icons/       Board Game Icons and Game Icons by Kenney: skill bar, skill tree and trader

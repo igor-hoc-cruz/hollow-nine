@@ -12,31 +12,31 @@ const enemies = (() => {
     spitter: { name: 'Spitter', hp: 70, speed: 3.2, r: 0.45, h: 1.5, headY: 1.38, headF: 0.15, headR: 0.32, score: 150, dmg: 14, stride: 1.4, skin: 0x6f7a4a },
     stalker: { name: 'Stalker', hp: 80, speed: 7.2, r: 0.4, h: 2.0, headY: 1.86, headF: 0, headR: 0.24, score: 200, dmg: 18, stride: 1.9, skin: 0x15121a },
     // Round 3, horde mode: slow, melee-only zombies in huge numbers, drawn with instancing (inst).
-    // look: which zombie model a kind wears once the models have loaded (0 basic, 1 chubby, 2 one-armed)
+    // look: which model a kind wears once the models have loaded (see E.useModels: 0 to 5 the dead, 6 to 11 the big ones)
     // Hounds: low, fast and fragile. They come in packs (see spawnZombie).
     dog: { look: 4, name: 'Hound', inst: true, dog: true, hp: 22, speed: 4.4, r: 0.4, h: 0.95, headY: 0.78, headF: 0.5, headR: 0.3, score: 15, dmg: 7, scale: 0.5, wide: 1, skin: 0x7a6a5a },
     zombie: { name: 'Zombie', inst: true, hp: 30, speed: 1.9, r: 0.36, h: 1.85, headY: 1.72, headF: 0, headR: 0.25, score: 10, dmg: 7, scale: 1, wide: 1, skin: 0x7d8f6c },
     // Legless: drags itself along the floor, slower still, and easy to miss under the crowd.
     dragger: { name: 'Dragger', inst: true, crawl: true, hp: 22, speed: 1.1, r: 0.36, h: 0.6, headY: 0.42, headF: 0.8, headR: 0.25, score: 10, dmg: 7, scale: 1, wide: 1, skin: 0x7d8f6c },
     bloater: { look: 1, name: 'Bloater', inst: true, boom: true, hp: 70, speed: 1.4, r: 0.5, h: 2.05, headY: 1.92, headF: 0, headR: 0.27, score: 30, dmg: 12, scale: 1.12, wide: 1.6, skin: 0x8fb04a },
-    hulk: { look: 1, name: 'Hulk', inst: true, hp: 600, speed: 1.7, r: 0.7, h: 3.1, headY: 2.92, headF: 0, headR: 0.42, score: 150, dmg: 26, scale: 1.7, wide: 1.25, armor: 0.8, skin: 0x6a6472 },
-    titan: { look: 2, name: 'The Titan', inst: true, boss: true, stomp: true, hp: 9000, speed: 1.5, r: 1.2, h: 4.7, headY: 4.45, headF: 0, headR: 0.6, score: 3000, dmg: 40, scale: 2.6, wide: 1.3, armor: 0.8, skin: 0x5a4a4a },
+    hulk: { look: 8, name: 'Hulk', inst: true, hp: 600, speed: 1.7, r: 0.7, h: 3.1, headY: 2.92, headF: 0, headR: 0.42, score: 150, dmg: 26, scale: 1.7, wide: 1.25, armor: 0.8, skin: 0x6a6472 },
+    titan: { look: 7, name: 'The Titan', inst: true, boss: true, stomp: true, hp: 9000, speed: 1.5, r: 1.2, h: 4.7, headY: 4.45, headF: 0, headR: 0.6, score: 3000, dmg: 40, scale: 2.6, wide: 1.3, armor: 0.8, skin: 0x5a4a4a },
     // Round 5: more kinds of dead. Still slow, still melee only; each asks for a different answer.
     shambler: { look: 1, name: 'Shambler', inst: true, hp: 75, speed: 1.3, r: 0.48, h: 1.9, headY: 1.75, headF: 0, headR: 0.27, score: 20, dmg: 10, scale: 1.04, wide: 1.5, skin: 0x8a8f6c },
     lanky: { look: 2, name: 'Lanky', inst: true, hp: 40, speed: 2.1, r: 0.34, h: 2.3, headY: 2.15, headF: 0, headR: 0.25, score: 15, dmg: 9, scale: 1.25, wide: 0.85, reach: 0.5, skin: 0x9aa27c },
     soldier: { name: 'Dead Soldier', inst: true, hp: 60, speed: 1.9, r: 0.38, h: 1.9, headY: 1.76, headF: 0, headR: 0.26, score: 20, dmg: 9, scale: 1.03, wide: 1.1, cloth: [0.2, 0.25, 0.14], skin: 0x7d8f6c },
     // Body armour shrugs off most of a bullet: aim for the head, or burn and blast it.
-    riot: { name: 'Riot Zombie', inst: true, hp: 80, speed: 1.7, r: 0.4, h: 1.9, headY: 1.76, headF: 0, headR: 0.27, score: 35, dmg: 10, scale: 1.03, wide: 1.2, armor: 0.3, cloth: [0.07, 0.09, 0.17], headCol: 0x1a2236, skin: 0x7d8f6c },
+    riot: { look: 6, name: 'Riot Zombie', inst: true, hp: 80, speed: 1.7, r: 0.4, h: 1.9, headY: 1.76, headF: 0, headR: 0.27, score: 35, dmg: 10, scale: 1.03, wide: 1.2, armor: 0.3, cloth: [0.07, 0.09, 0.17], headCol: 0x1a2236, skin: 0x7d8f6c },
     // On fire: its touch burns badly and it leaves flames where it falls.
     burner: { look: 5, name: 'Burning One', inst: true, burn: true, hp: 35, speed: 2.0, r: 0.36, h: 1.85, headY: 1.72, headF: 0, headR: 0.25, score: 25, dmg: 15, scale: 1, wide: 1, cloth: [1.5, 0.55, 0.08], skin: 0xff9a3a },
     // Drips a trail of acid that burns anyone who walks through it.
     leaker: { look: 5, name: 'Leaker', inst: true, leak: true, hp: 55, speed: 1.5, r: 0.42, h: 1.9, headY: 1.76, headF: 0, headR: 0.26, score: 30, dmg: 9, scale: 1.05, wide: 1.3, cloth: [0.22, 0.5, 0.12], skin: 0x8ad04a },
     // Its scream raises more dead around it and whips the ones nearby into a frenzy: kill it first.
-    screamer: { name: 'Screamer', inst: true, scream: true, hp: 45, speed: 1.6, r: 0.34, h: 1.95, headY: 1.82, headF: 0, headR: 0.25, score: 60, dmg: 8, scale: 1.08, wide: 0.8, cloth: [0.55, 0.55, 0.55], headCol: 0xaa1c1c, skin: 0xd8d8d0 },
+    screamer: { look: 9, name: 'Screamer', inst: true, scream: true, hp: 45, speed: 1.6, r: 0.34, h: 1.95, headY: 1.82, headF: 0, headR: 0.25, score: 60, dmg: 8, scale: 1.08, wide: 0.8, cloth: [0.55, 0.55, 0.55], headCol: 0xaa1c1c, skin: 0xd8d8d0 },
     // Bosses, one every second horde wave, each with its own trick.
-    butcher: { look: 1, name: 'The Butcher', inst: true, boss: true, lunge: 3, hp: 3000, speed: 1.6, r: 0.9, h: 3.3, headY: 3.12, headF: 0, headR: 0.45, score: 1500, dmg: 34, scale: 1.82, wide: 1.5, armor: 0.8, cloth: [0.5, 0.08, 0.08], skin: 0x8a7a6a },
-    hive: { look: 1, name: 'The Hive', inst: true, boss: true, brood: true, boom: 9, hp: 3500, speed: 1.2, r: 1.1, h: 3.6, headY: 3.4, headF: 0, headR: 0.45, score: 1800, dmg: 28, scale: 2.0, wide: 1.9, armor: 0.85, cloth: [0.3, 0.45, 0.12], skin: 0x9ab04a },
-    shepherd: { look: 2, name: 'The Shepherd', inst: true, boss: true, aura: true, hp: 2800, speed: 1.5, r: 0.8, h: 3.4, headY: 3.2, headF: 0, headR: 0.42, score: 2000, dmg: 26, scale: 1.9, wide: 1, armor: 0.8, cloth: [0.12, 0.1, 0.16], headCol: 0xd8d8d0, skin: 0xb0b0b8 },
+    butcher: { look: 6, name: 'The Butcher', inst: true, boss: true, lunge: 3, hp: 3000, speed: 1.6, r: 0.9, h: 3.3, headY: 3.12, headF: 0, headR: 0.45, score: 1500, dmg: 34, scale: 1.82, wide: 1.5, armor: 0.8, cloth: [0.5, 0.08, 0.08], skin: 0x8a7a6a },
+    hive: { look: 11, name: 'The Hive', inst: true, boss: true, brood: true, boom: 9, hp: 3500, speed: 1.2, r: 1.1, h: 3.6, headY: 3.4, headF: 0, headR: 0.45, score: 1800, dmg: 28, scale: 2.0, wide: 1.9, armor: 0.85, cloth: [0.3, 0.45, 0.12], skin: 0x9ab04a },
+    shepherd: { look: 10, name: 'The Shepherd', inst: true, boss: true, aura: true, hp: 2800, speed: 1.5, r: 0.8, h: 3.4, headY: 3.2, headF: 0, headR: 0.42, score: 2000, dmg: 26, scale: 1.9, wide: 1, armor: 0.8, cloth: [0.12, 0.1, 0.16], headCol: 0xd8d8d0, skin: 0xb0b0b8 },
     matron: { name: 'The Brood Mother', hp: 1000, speed: 3.8, r: 0.95, h: 1.7, headY: 1.25, headF: 1.3, headR: 0.5, score: 1200, dmg: 22, stride: 1.2, armor: 0.75, boss: true, scale: 2.1, skin: 0x7a5a5a },
   };
   Object.keys(TYPES).forEach((k, i) => { TYPES[k].ix = i; });   // a kind's number, for co-op packets
@@ -293,7 +293,8 @@ const enemies = (() => {
   E.useModels = () => {
     const basic = bake('zBasic', 'Walk', 8), chubby = bake('zChubby', 'Walk', 8), arm = bake('zArm', 'Walk', 8);
     if (!basic || !chubby || !arm) return;   // a model is missing: stay with the boxes
-    looks = [basic, chubby, arm, bake('zBasic', 'Crawl', 8, basic.norm) || basic, bake('hound', 'Run', 6) || basic, bake('zRib', 'Walk', 8) || basic];   // 5: the bare-ribbed one
+    looks = [basic, chubby, arm, bake('zBasic', 'Crawl', 8, basic.norm) || basic, bake('hound', 'Run', 6) || basic, bake('zRib', 'Walk', 8) || basic,   // 5: the bare-ribbed one
+      ...['mOrc', 'mDemon', 'mYeti', 'mAlien', 'mTribal', 'mBlue'].map(n => bake(n, 'Walk', 8) || chubby)];   // 6 to 11: the big ones
     for (const m of zSets[0]) m.count = 0;
   };
 

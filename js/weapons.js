@@ -217,20 +217,31 @@ const weapons = (() => {
 
   // Lengths of the blaster models in the hand, in metres.
   const LEN = { pistol: 0.24, smg: 0.4, shotgun: 0.62, rifle: 0.7, arc: 0.4, flamer: 0.46, minigun: 0.58, launcher: 0.64 };
-  const TURNED = new Set(['pistol', 'smg', 'shotgun', 'rifle']);
+  // Files that do not point down -Z as they come, and the turn that fixes each.
+  const TURNED = new Map([['pistol', Math.PI], ['smg', Math.PI], ['shotgun', Math.PI], ['rifle', Math.PI], ['launcher1', -Math.PI / 2], ['launcher2', -Math.PI / 2]]);
   // Once the model pack has loaded: each gun's boxes give way to a model, the hands stay where they were.
+  // The model each tier of a line wears, and how long each blade is in the hand.
+  const TM = { knife: ['knife1', 'knife2', 'knife3'], axe: ['axe1', 'axe2', 'axe3'], pistol: ['pistol', 'pistol2', 'pistol3'], smg: ['smg', 'smg2', 'smg3'],
+    shotgun: ['shotgun', 'shotgun2', 'shotgun3'], rifle: ['rifle', 'rifle2', 'rifle3'], arc: ['arc', 'flamer', 'minigun'], launcher: ['launcher1', 'launcher2', 'launcher'] };
+  const BLADE = { knife: [0.3, 0.52, 0.8], axe: [0.4, 0.6, 0.82] };
   W.useModels = () => {
     for (const k of ORDER) {
-      const m = assets.clone(k, LEN[k]), g = models[k];
-      if (!m) continue;
-      const h = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).y;
-      for (const c of g.children) if (!c.userData.hand) c.visible = false;
-      if (TURNED.has(k)) m.rotation.y = Math.PI;                           // these files point the barrel at the viewer
-      m.position.set(0, 0.02 - h * 0.55, g.userData.gz - LEN[k] * 0.3);    // grip over the right hand
-      m.traverse(o => { if (o.isMesh) o.castShadow = false; });
-      g.add(m);
-      const mag = m.getObjectByName('magazine');
-      if (mag) g.userData.mag = mag;
+      const g = models[k], tm = [];
+      TM[k].forEach((name, i) => {
+        const len = BLADE[k] ? BLADE[k][i] : LEN[k] * [1, 1.12, 1.26][i], m = assets.clone(name, len);
+        if (!m) { tm.push(tm[i - 1] || null); return; }   // a missing file: the tier below stands in
+        const h = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).y;
+        if (TURNED.has(name)) m.rotation.y = TURNED.get(name);
+        if (BLADE[k]) m.position.set(0, k === 'axe' ? 0.03 - h : 0.012 - h / 2, 0.13 - len / 2);   // handle in the fist, blade ahead (an axe's haft is the top of it)
+        else m.position.set(0, 0.02 - h * 0.55, g.userData.gz - len * 0.3);  // grip over the right hand
+        m.traverse(o => { if (o.isMesh) o.castShadow = false; });
+        m.userData.mag = m.getObjectByName('magazine');
+        g.add(m); tm.push(m);
+      });
+      if (!tm[0]) continue;
+      for (const c of g.children) if (!c.userData.hand && !tm.includes(c)) c.visible = false;
+      g.userData.tm = tm; g.userData.tiers = null;
+      if (W.inv[k]) W.dress(k);
     }
     if (assets.tex.muzzle_02) { flash.userData.mat.map = assets.tex.muzzle_02; flash.userData.mat.needsUpdate = true; }
   };
@@ -256,12 +267,13 @@ const weapons = (() => {
 
   // Show a weapon as its tier: the right blade, or a bigger gun with a glowing rail (amber, then blue).
   W.dress = k => {
-    const g = models[k], tier = W.inv[k].tier || 1;
+    const g = models[k], tier = W.inv[k].tier || 1, tm = g.userData.tm;
+    if (tm) { for (const m of tm) m.visible = m === tm[tier - 1]; g.userData.mag = tm[tier - 1].userData.mag; }   // with the model pack: a different model per tier
     if (g.userData.tiers) { g.userData.tiers.forEach((t, i) => { t.visible = i === tier - 1; }); return; }
     if (g.userData.rail) g.remove(g.userData.rail);
     g.userData.rail = null;
-    g.scale.setScalar([1, 1.1, 1.22][tier - 1]);
-    if (tier < 2) return;
+    g.scale.setScalar(tm ? 1 : [1, 1.1, 1.22][tier - 1]);
+    if (tier < 2 || DEFS[k].melee) return;
     const rail = new THREE.Mesh(new THREE.BoxGeometry(tier === 3 ? 0.016 : 0.01, 0.01, 0.3), new THREE.MeshBasicMaterial({ color: tier === 3 ? 0x6ad8ff : 0xffb040 }));
     rail.position.set(0, 0.085, -0.12);
     g.add(rail); g.userData.rail = rail;

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Hollow Nine</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20261225b">
+  <link rel="stylesheet" href="style.css?v=20261225c">
 </head>
 <body>
   <canvas id="view"></canvas>
@@ -42,10 +42,10 @@
     <div id="fps"></div>
     <div id="xpbar"><span id="xp-n"></span><div><i id="xp-fill"></i></div></div>
     <div id="abil">
-      <div id="ab-1"><kbd>1</kbd><b id="ab-1-n"></b><i id="ab-1-s"></i></div>
-      <div id="ab-2"><kbd>2</kbd><b id="ab-2-n"></b><i id="ab-2-s"></i></div>
-      <div id="ab-3"><kbd>3</kbd><b id="ab-3-n"></b><i id="ab-3-s"></i></div>
-      <div id="ab-4" class="ult"><kbd>4</kbd><b id="ab-4-n"></b><i id="ab-4-s"></i></div>
+      <div id="ab-1"><kbd>1</kbd><img id="ab-1-i" alt=""><b id="ab-1-n"></b><i id="ab-1-s"></i></div>
+      <div id="ab-2"><kbd>2</kbd><img id="ab-2-i" alt=""><b id="ab-2-n"></b><i id="ab-2-s"></i></div>
+      <div id="ab-3"><kbd>3</kbd><img id="ab-3-i" alt=""><b id="ab-3-n"></b><i id="ab-3-s"></i></div>
+      <div id="ab-4" class="ult"><kbd>4</kbd><img id="ab-4-i" alt=""><b id="ab-4-n"></b><i id="ab-4-s"></i></div>
     </div>
     <div id="notice" hidden>FREE-MOUSE MODE &middot; this window cannot capture the mouse &middot; move the mouse to look; at a screen edge, or outside the window, the view keeps turning &middot; arrow keys also turn &middot; for a locked mouse run <b>Play Hollow Nine.bat</b></div>
 
@@ -80,10 +80,11 @@
       <div class="keys">
         <span><kbd>W A S D</kbd> move</span><span><kbd>Shift</kbd> sprint</span><span><kbd>C</kbd> crouch</span><span><kbd>Space</kbd> jump</span>
         <span><kbd>Mouse L</kbd> fire</span><span><kbd>Mouse R</kbd> aim</span><span><kbd>R</kbd> reload</span><span><kbd>G</kbd> grenade</span>
-        <span><kbd>Q</kbd> <kbd>E</kbd> abilities</span><span><kbd>X</kbd> ultimate</span><span><kbd>V</kbd> shove</span><span><kbd>B</kbd> / <kbd>Mouse M</kbd> alt fire</span>
-        <span><kbd>1 to 8</kbd> / <kbd>wheel</kbd> weapons</span><span><kbd>T</kbd> mine <kbd>H</kbd> barricade <kbd>Y</kbd> turret</span><span><kbd>E</kbd> truck / heavy gun</span><span><kbd>F</kbd> flashlight</span><span><kbd>Esc</kbd> / <kbd>P</kbd> pause</span>
+        <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> skills</span><span><kbd>4</kbd> ultimate <kbd>L</kbd> skill tree</span><span><kbd>V</kbd> shove</span><span><kbd>B</kbd> / <kbd>Mouse M</kbd> alt fire</span>
+        <span><kbd>5 to =</kbd> / <kbd>wheel</kbd> weapons</span><span><kbd>T</kbd> mine <kbd>H</kbd> barricade <kbd>Y</kbd> turret</span><span><kbd>E</kbd> trader / truck / heavy gun</span><span><kbd>F</kbd> flashlight</span><span><kbd>Esc</kbd> / <kbd>P</kbd> pause</span>
       </div>
       <p class="tip">Horde: thousands of slow dead. Keep moving, never get boxed in, burn barrels and bloaters, save the ultimate for when you are surrounded.</p>
+      <canvas id="op-view" width="170" height="230" hidden></canvas>
       <div class="settings">
         <label>Mode <select data-set="map"><option value="depot">Horde: The Depot (huge)</option><option value="city">Horde: The Open City (huge)</option><option value="forest">Horde: The Forest (huge)</option><option value="wall">Defend the Wall</option><option value="yard">Horde: The Rail Yard</option><option value="depotOld">Horde: The Old Depot (small)</option><option value="containment">Classic: Containment</option><option value="deepstore">Classic: Deep Storage</option></select></label>
         <label>Rules <select data-set="rules"><option value="standard">Standard: 8 waves</option><option value="endless">Endless</option><option value="bossrush">Boss rush</option><option value="hold">Mission: hold the base (huge maps)</option><option value="clear">Mission: clear the district (huge maps)</option><option value="escort">Mission: escort the truck (huge maps)</option></select></label>
@@ -176,24 +177,24 @@
     </div>
   </section>
 
-  <script src="vendor/three.min.js?v=20261225b"></script>
-  <script src="vendor/GLTFLoader.js?v=20261225b"></script>
-  <script src="js/ctx.js?v=20261225b"></script>
-  <script src="js/audio.js?v=20261225b"></script>
-  <script src="js/assets.js?v=20261225b"></script>
-  <script src="js/level.js?v=20261225b"></script>
-  <script src="js/fx.js?v=20261225b"></script>
-  <script src="js/player.js?v=20261225b"></script>
-  <script src="js/enemies.js?v=20261225b"></script>
-  <script src="js/weapons.js?v=20261225b"></script>
-  <script src="js/abilities.js?v=20261225b"></script>
-  <script src="js/events.js?v=20261225b"></script>
-  <script src="js/vehicle.js?v=20261225b"></script>
-  <script src="js/allies.js?v=20261225b"></script>
-  <script src="js/net.js?v=20261225b"></script>
-  <script src="js/pickups.js?v=20261225b"></script>
-  <script src="js/hud.js?v=20261225b"></script>
-  <script src="js/pad.js?v=20261225b"></script>
-  <script src="js/main.js?v=20261225b"></script>
+  <script src="vendor/three.min.js?v=20261225c"></script>
+  <script src="vendor/GLTFLoader.js?v=20261225c"></script>
+  <script src="js/ctx.js?v=20261225c"></script>
+  <script src="js/audio.js?v=20261225c"></script>
+  <script src="js/assets.js?v=20261225c"></script>
+  <script src="js/level.js?v=20261225c"></script>
+  <script src="js/fx.js?v=20261225c"></script>
+  <script src="js/player.js?v=20261225c"></script>
+  <script src="js/enemies.js?v=20261225c"></script>
+  <script src="js/weapons.js?v=20261225c"></script>
+  <script src="js/abilities.js?v=20261225c"></script>
+  <script src="js/events.js?v=20261225c"></script>
+  <script src="js/vehicle.js?v=20261225c"></script>
+  <script src="js/allies.js?v=20261225c"></script>
+  <script src="js/net.js?v=20261225c"></script>
+  <script src="js/pickups.js?v=20261225c"></script>
+  <script src="js/hud.js?v=20261225c"></script>
+  <script src="js/pad.js?v=20261225c"></script>
+  <script src="js/main.js?v=20261225c"></script>
 </body>
 </html>
