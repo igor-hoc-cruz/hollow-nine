@@ -82,6 +82,7 @@ const weapons = (() => {
     const metal = mat(0x41464d), dark = mat(0x1e2226), olive = mat(0x4b5a3a, { metalness: 0.1 }), wood = mat(0x4a3122, { metalness: 0 });
     const glow = new THREE.MeshBasicMaterial({ color: 0x9dff6a }), lens = new THREE.MeshBasicMaterial({ color: 0x3a9dff });
     const glove = mat(0x1a1a1a, { metalness: 0 }), sleeve = mat(0x20251d, { metalness: 0 });
+    W.hands = { glove, sleeve };   // recoloured per operator at the start of a run
     const b = (g, w, h, d, m, x, y, z, rx) => {
       const p = new THREE.Mesh(BOX, m);
       p.scale.set(w, h, d); p.position.set(x, y, z); if (rx) p.rotation.x = rx;
@@ -272,6 +273,9 @@ const weapons = (() => {
     if (d.max !== Infinity) { d.max = Math.round(d.max * G.mods.ammo); d.reserve = Math.round(d.reserve * G.mods.ammo); }
     s.mag = magSize(d); s.reserve = d.reserve;
   };
+
+  // Deeper pockets from the skill tree: every weapon carries f times as much from now on (nothing is refilled).
+  W.pockets = f => { G.mods.ammo *= f; for (const k of ORDER) if (DEFS[k].max !== Infinity) { DEFS[k].max = Math.round(DEFS[k].max * f); DEFS[k].reserve = Math.round(DEFS[k].reserve * f); } };
 
   // Price of the next step on a weapon's line (buying it, or its next tier), or null at the top.
   W.price = k => { const t = W.inv[k].tier; return t >= 3 ? null : TIERS[k][t][1]; };
@@ -473,6 +477,7 @@ const weapons = (() => {
     const p = player, fx0 = -Math.sin(p.yaw), fz0 = -Math.cos(p.yaw), hits = [];
     W.cool = 60 / d.rpm * (abilities.over > 0 ? 0.6 : 1); W.meleeT = Math.min(0.5, W.cool); G.stats.shots++;
     audio.melee();
+    fx.sprite('slash_02', p.pos.x + fx0 * 1.3, p.pos.y + 1.35, p.pos.z + fz0 * 1.3, { size: d.reach * 0.75, life: 0.14, add: true, color: d.slam ? 0xff8a3a : d.cleave > 4 ? 0x9adcff : 0xffffff });
     for (const e of enemies.list) {
       if (e.dead) continue;
       const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, l = Math.hypot(dx, dz) || 0.01;

@@ -12,9 +12,11 @@ const assets = (() => {
     arc: 'blaster/blaster-o', flamer: 'blaster/blaster-b', minigun: 'blaster/blaster-p', launcher: 'blaster/blaster-r',
     truck: 'quaternius/Vehicle_Pickup', apc: 'quaternius/Vehicle_Truck_Armored', sports: 'quaternius/Vehicle_Sports', lorry: 'quaternius/Vehicle_Truck',
     cone: 'quaternius/TrafficCone_1', barrier: 'quaternius/TrafficBarrier_1', tyres: 'quaternius/Wheels_Stack',
-    plastic: 'quaternius/PlasticBarrier', trash: 'quaternius/TrashBag_1',
+    plastic: 'quaternius/PlasticBarrier', trash: 'quaternius/TrashBag_1', hydrant: 'quaternius/FireHydrant', couch: 'quaternius/Couch',
+    pallet: 'quaternius/Pallet', cinder: 'quaternius/CinderBlock', crateRed: 'quaternius/Container_Red', crateGreen: 'quaternius/Container_Green',
+    tower: 'quaternius/WaterTower', zRib: 'quaternius/Zombie_Ribcage',
   };
-  const SPRITES = ['fire_01', 'flame_03', 'spark_04', 'magic_03', 'muzzle_02', 'star_06', 'light_02', 'explosion00', 'blackSmoke12'];
+  const SPRITES = ['fire_01', 'flame_03', 'spark_04', 'magic_03', 'muzzle_02', 'star_06', 'light_02', 'explosion00', 'blackSmoke12', 'smoke_05', 'twirl_02', 'flare_01', 'slash_02', 'trace_05'];
   const SOUNDS = ['explosionCrunch_000', 'explosionCrunch_002', 'lowFrequency_explosion_000', 'forceField_001', 'laserSmall_002', 'impactMetal_002',
     'impactSoft_medium_000', 'impactSoft_medium_001', 'impactPunch_heavy_000', 'impactWood_medium_000', 'footstep_concrete_000', 'footstep_concrete_001', 'footstep_grass_000', 'footstep_grass_001'];
 

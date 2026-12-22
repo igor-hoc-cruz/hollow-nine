@@ -99,6 +99,9 @@
     { id: 'repair', name: 'Repair the walls', desc: 'Every fence and wall segment rebuilt', cost: 500, wall: true },
     { id: 'service', name: 'Service the vehicles', desc: 'Fuel and repairs', cost: 300, cars: true },
   ];
+  // Each operator's look in first person: [gloves, sleeves].
+  const SKINS = { pyro: [0x2a1a14, 0xb0401c], volt: [0x1c2230, 0x2e6ad0], mech: [0x2a2d31, 0x6a7078], frost: [0x22303a, 0x9fd8ff], medic: [0xe8e8e0, 0x2f8a5a],
+    shade: [0x0c0c10, 0x2a1a3a], breaker: [0x3a2a1a, 0xc8a020], warden: [0x1a2a1a, 0x4b5a3a], hunter: [0x4a3a26, 0x6a4a2a], oracle: [0xe8dcc0, 0xd0a040] };
   const TRADER = 50;   // seconds the trader stays open between waves
   const WKEYS = ['Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];   // the eight weapon lines
   // An item the shop does not sell here, or that is used up.
@@ -247,6 +250,7 @@
     const un = load().unlocks || {}, d = G.daily = S.daily ? dailyFor(today()) : null;
     abilities.choose(G.settings.op, (G.settings.subs || {})[G.settings.op]);
     abilities.cdMult = un.study ? 0.8 : 1;
+    weapons.hands.glove.color.set(SKINS[abilities.op][0]); weapons.hands.sleeve.color.set(SKINS[abilities.op][1]);
     G.perks = { secondWind: !!un.wind };
     if (un.skin) player.maxHp += 25;
     if (d && d.maxHp) player.maxHp = d.maxHp;
@@ -522,18 +526,28 @@
     return true;
   }
 
-  // The skill tree: the four skills (three ranks each) and six passive branches.
+  // The skill tree drawn as a graph: a root at the bottom, three coloured branches, and the last node at the top.
+  // A node can take a point when the node below it is owned. Click a lit node to spend a point; hover for what it does.
   function treeView() {
-    const box = $('tree-list'), ab = abilities, pips = n => '●'.repeat(n) + '○'.repeat(ab.MAXRANK - n);
-    box.textContent = '';
-    $('tree-head').textContent = `${ab.OPS[ab.op].name}, ${ab.OPS[ab.op].subs[ab.sub].name}  ·  level ${ab.level}  ·  ${Math.floor(ab.xp)} / ${ab.need} XP  ·  ${ab.sp} skill point${ab.sp === 1 ? '' : 's'}`;
-    ab.skills().forEach((r, i) => {
-      const n = ab.rank[i + 1];
-      row(box, `[${i + 1}] ${r[0]}  ${pips(n)}`, abilities.describe(r) + '. Each rank: +30% power' + (i < 3 ? ', 8% faster' : '') + '; the third adds reach.', n >= ab.MAXRANK ? 'MAX' : 'RANK UP', ab.sp <= 0 || n >= ab.MAXRANK, n >= ab.MAXRANK, () => spend(i + 1));
-    });
-    for (const [id, name, text] of ab.PASSIVES) {
-      const n = ab.pas[id] || 0;
-      row(box, `${name}  ${pips(n)}`, text + ' per rank', n >= ab.MAXRANK ? 'MAX' : 'RANK UP', ab.sp <= 0 || n >= ab.MAXRANK, n >= ab.MAXRANK, () => spend(id));
+    const ab = abilities, svg = $('tree-svg'), NS = 'http://www.w3.org/2000/svg';
+    const el = (parent, tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text !== undefined) e.textContent = text; parent.appendChild(e); return e; };
+    const skills = ab.skills().map((r, i) => `[${i + 1}] ${r[0]}: ${ab.unlocked(i + 1) ? 'unlocked' : 'at ' + (i + 1) * ab.UNLOCK + ' points'}`).join('   ·   ');
+    svg.textContent = '';
+    $('tree-head').textContent = `${ab.OPS[ab.op].name}, ${ab.OPS[ab.op].subs[ab.sub].name}  ·  level ${ab.level}  ·  ${Math.floor(ab.xp)} / ${ab.need} XP  ·  ${ab.sp} to spend, ${ab.spent} spent   |   ${skills}`;
+    ab.BRANCHES.forEach(([name, color], b) => el(svg, 'text', { x: [170, 500, 830][b], y: 636, fill: color, class: 'branch' }, name));
+    for (const n of ab.TREE) for (const m of n.needs) {
+      const a = ab.TREE[m], lit = ab.own.has(n.id) || (n.id === 50 && ab.inf > 0);
+      el(svg, 'line', { x1: a.x, y1: a.y, x2: n.x, y2: n.y, stroke: ab.BRANCHES[n.branch][1], 'stroke-width': lit ? 6 : 3, opacity: lit ? 1 : 0.28 });
+    }
+    for (const n of ab.TREE) {
+      const info = ab.nodeInfo(n), color = ab.BRANCHES[n.branch][1], last = n.id === 50, owned = last ? ab.inf > 0 : ab.own.has(n.id), open = ab.open(n), big = n.id === 0 || n.id >= 49;
+      const g = el(svg, 'g', { class: 'node' + (owned ? ' owned' : '') + (open ? ' open' : ''), transform: `translate(${n.x} ${n.y})` });
+      el(g, 'circle', { r: big ? 23 : 16, fill: owned ? color : '#0b0f0d', stroke: color });
+      el(g, 'text', {}, last && ab.inf ? '∞' + ab.inf : info.sign);
+      el(g, 'title', {}, `${info.name}: ${info.text}`);
+      const tip = `${info.name}  ·  ${info.text}  ·  ` + (open ? (ab.sp > 0 ? 'CLICK TO SPEND A POINT' : 'no points to spend') : owned ? 'OWNED' : 'LOCKED: needs the node below it');
+      g.addEventListener('mouseenter', () => { $('tree-tip').textContent = tip; });
+      g.addEventListener('click', () => { $('tree-tip').textContent = tip; spend(n.id); });
     }
   }
   function spend(node) { if (abilities.buy(node)) { audio.pickup(); if (G.state === 'tree') treeView(); return true; } return false; }
@@ -864,6 +878,8 @@
     startBtn.disabled = true;
     ready = assets.load((n, of) => { startBtn.textContent = `LOADING ${Math.round(n / of * 100)}%`; }).then(() => {
       enemies.useModels(); weapons.useModels();
+      const tower = assets.clone('tower', 11);   // a landmark beside the trader, to find the stall from far off
+      if (tower) { tower.position.set(4.5, 0, -3); kiosk.add(tower); }
       startBtn.disabled = false; startBtn.textContent = startText;
     });
     bindInput();

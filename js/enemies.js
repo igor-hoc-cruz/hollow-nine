@@ -28,9 +28,9 @@ const enemies = (() => {
     // Body armour shrugs off most of a bullet: aim for the head, or burn and blast it.
     riot: { name: 'Riot Zombie', inst: true, hp: 80, speed: 1.7, r: 0.4, h: 1.9, headY: 1.76, headF: 0, headR: 0.27, score: 35, dmg: 10, scale: 1.03, wide: 1.2, armor: 0.3, cloth: [0.07, 0.09, 0.17], headCol: 0x1a2236, skin: 0x7d8f6c },
     // On fire: its touch burns badly and it leaves flames where it falls.
-    burner: { name: 'Burning One', inst: true, burn: true, hp: 35, speed: 2.0, r: 0.36, h: 1.85, headY: 1.72, headF: 0, headR: 0.25, score: 25, dmg: 15, scale: 1, wide: 1, cloth: [1.5, 0.55, 0.08], skin: 0xff9a3a },
+    burner: { look: 5, name: 'Burning One', inst: true, burn: true, hp: 35, speed: 2.0, r: 0.36, h: 1.85, headY: 1.72, headF: 0, headR: 0.25, score: 25, dmg: 15, scale: 1, wide: 1, cloth: [1.5, 0.55, 0.08], skin: 0xff9a3a },
     // Drips a trail of acid that burns anyone who walks through it.
-    leaker: { look: 2, name: 'Leaker', inst: true, leak: true, hp: 55, speed: 1.5, r: 0.42, h: 1.9, headY: 1.76, headF: 0, headR: 0.26, score: 30, dmg: 9, scale: 1.05, wide: 1.3, cloth: [0.22, 0.5, 0.12], skin: 0x8ad04a },
+    leaker: { look: 5, name: 'Leaker', inst: true, leak: true, hp: 55, speed: 1.5, r: 0.42, h: 1.9, headY: 1.76, headF: 0, headR: 0.26, score: 30, dmg: 9, scale: 1.05, wide: 1.3, cloth: [0.22, 0.5, 0.12], skin: 0x8ad04a },
     // Its scream raises more dead around it and whips the ones nearby into a frenzy: kill it first.
     screamer: { name: 'Screamer', inst: true, scream: true, hp: 45, speed: 1.6, r: 0.34, h: 1.95, headY: 1.82, headF: 0, headR: 0.25, score: 60, dmg: 8, scale: 1.08, wide: 0.8, cloth: [0.55, 0.55, 0.55], headCol: 0xaa1c1c, skin: 0xd8d8d0 },
     // Bosses, one every second horde wave, each with its own trick.
@@ -293,7 +293,7 @@ const enemies = (() => {
   E.useModels = () => {
     const basic = bake('zBasic', 'Walk', 8), chubby = bake('zChubby', 'Walk', 8), arm = bake('zArm', 'Walk', 8);
     if (!basic || !chubby || !arm) return;   // a model is missing: stay with the boxes
-    looks = [basic, chubby, arm, bake('zBasic', 'Crawl', 8, basic.norm) || basic, bake('hound', 'Run', 6) || basic];
+    looks = [basic, chubby, arm, bake('zBasic', 'Crawl', 8, basic.norm) || basic, bake('hound', 'Run', 6) || basic, bake('zRib', 'Walk', 8) || basic];   // 5: the bare-ribbed one
     for (const m of zSets[0]) m.count = 0;
   };
 

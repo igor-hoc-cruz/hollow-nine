@@ -104,12 +104,12 @@ const hud = (() => {
       const ab = abilities, cost = ab.ultCost();
       for (const k of [1, 2, 3]) {
         set('ab-' + k + '-n', ab.def(k)[0]);
-        set('ab-' + k + '-s', ab.cd[k] > 0 ? Math.ceil(ab.cd[k]) + 's' : 'READY');
-        cls('ab-' + k, 'ready', ab.cd[k] <= 0);
+        set('ab-' + k + '-s', !ab.unlocked(k) ? `LOCKED ${ab.spent}/${k * ab.UNLOCK}` : ab.cd[k] > 0 ? Math.ceil(ab.cd[k]) + 's' : 'READY');
+        cls('ab-' + k, 'ready', ab.unlocked(k) && ab.cd[k] <= 0);
       }
       set('ab-4-n', ab.def(4)[0]);
-      set('ab-4-s', ab.ult >= cost ? 'READY' : `${Math.floor(ab.ult)} / ${cost}`);
-      cls('ab-4', 'ready', ab.ult >= cost);
+      set('ab-4-s', !ab.unlocked(4) ? `LOCKED ${ab.spent}/${4 * ab.UNLOCK}` : ab.ult >= cost ? 'READY' : `${Math.floor(ab.ult)} / ${cost}`);
+      cls('ab-4', 'ready', ab.unlocked(4) && ab.ult >= cost);
       cls('hud', 'over', ab.over > 0);
       set('xp-n', `LV ${ab.level}` + (ab.sp ? `  ·  ${ab.sp} POINT${ab.sp > 1 ? 'S' : ''}: L` : ''));
       style('xp-fill', 'width', Math.round(ab.xp / ab.need * 100) + '%');

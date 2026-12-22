@@ -566,6 +566,7 @@ const level = (() => {
     const rocks = rockG ? new THREE.InstancedMesh(rockG, assets.mat('rocks'), nO) : new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.9, 0), M.rock, nO);
     for (const m of [trunks, crowns, rocks]) if (m) { m.castShadow = true; root.add(m); }
     const street = L.theme === 'city' && assets.models.sports;   // open city: crate stacks become wrecks, crates street junk
+    const depot = L.big && L.theme === 'indoor' && assets.models.crateRed;   // the huge depot: crate stacks become shipping containers
 
     const stainAt = [];
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
@@ -594,13 +595,13 @@ const level = (() => {
       else if (SPOTS[ch]) L.spots.push({ kind: SPOTS[ch], x, z });
       else if (ch === 'P') L.start = { x, z };
       else if (ch === 'k') { corpse(x, z); stainAt.push([x, z]); }
-      else if (street && (ch === 'c' || ch === 'C')) {
+      else if ((street && (ch === 'c' || ch === 'C')) || (depot && ch === 'C')) {
         // A wrecked car (with a cone or two beside it) or street junk; the collider stays the size of the tile.
-        const car = ch === 'C', m = assets.clone(car ? pick(['truck', 'sports', 'lorry']) : pick(['barrier', 'tyres', 'plastic', 'trash']), car ? 3.8 : 1.8);
-        m.position.set(x, 0, z); m.rotation.y = car ? rand(6.28) : Math.round(rand(4)) * Math.PI / 2;
+        const car = ch === 'C', m = assets.clone(depot ? pick(['crateRed', 'crateGreen']) : car ? pick(['truck', 'sports', 'lorry']) : pick(['barrier', 'tyres', 'plastic', 'trash', 'hydrant', 'couch', 'pallet', 'cinder']), car ? 3.8 : 1.8);
+        m.position.set(x, 0, z); m.rotation.y = car && !depot ? rand(6.28) : Math.round(rand(4)) * Math.PI / 2;
         root.add(m);
-        L.colliders.push({ lo: [x - 0.9, 0, z - 0.9], hi: [x + 0.9, car ? 1.5 : 1.2, z + 0.9] });
-        for (let i = car ? Math.floor(rand(3)) : 0; i > 0; i--) { const c = assets.clone('cone', 0.55); if (c) { c.position.set(x + rand(-1.6, 1.6), 0, z + rand(-1.6, 1.6)); root.add(c); } }
+        L.colliders.push({ lo: [x - 0.9, 0, z - 0.9], hi: [x + 0.9, depot ? 1.7 : car ? 1.5 : 1.2, z + 0.9] });
+        for (let i = car && !depot ? Math.floor(rand(3)) : 0; i > 0; i--) { const c = assets.clone('cone', 0.55); if (c) { c.position.set(x + rand(-1.6, 1.6), 0, z + rand(-1.6, 1.6)); root.add(c); } }
       }
       else if (ch === 'c') box(x, 0, z, rand(1.5, 1.8), 1.2, rand(1.5, 1.8), M.crate, true);
       else if (ch === 'C') { box(x, 0, z, 1.8, 2.4, 1.8, M.crate, true); box(x + rand(-0.3, 0.3), 2.4, z + rand(-0.3, 0.3), 0.9, 0.9, 0.9, M.crate, true); }

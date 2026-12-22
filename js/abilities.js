@@ -44,11 +44,11 @@ const abilities = (() => {
         ['Supercell', ULT, 'storm', { range: 45, r: 18, t: 16, gap: 0.1, dmg: 260, R: 4 }]] },
     } },
     mech: { name: 'MECH', blurb: 'Machines that fight for you.', subs: {
-      swarm: { name: 'Swarm', blurb: 'Small flying drones that shoot what comes near you.', skills: [
-        ['Scout Drone', 5, 'drone', { n: 1, life: 14, dmg: 14, rate: 0.22 }],
-        ['Gun Drones', 18, 'drone', { n: 3, life: 20, dmg: 22, rate: 0.16 }],
+      swarm: { name: 'Swarm', blurb: 'Drones: a far-seeing scout, a shotgun drone, and flame hunters that fly out on their own.', skills: [
+        ['Scout Drone', 5, 'drone', { type: 'scout', cap: 2, life: 20, dmg: 70, rate: 1.5, range: 46 }],
+        ['Combat Drone', 16, 'drone', { type: 'combat', cap: 2, life: 24, dmg: 16, rate: 0.7, range: 13, blast: 3.2 }],
         ['Repair Drone', 20, 'aura', { t: 10, heal: 6, guard: 0.8 }],
-        ['Drone Cloud', ULT, 'drone', { n: 9, life: 30, dmg: 30, rate: 0.12 }]] },
+        ['Hunter Wing', ULT, 'drone', { type: 'hunter', n: 3, cap: 3, life: 30, dmg: 110, range: 3.6 }]] },
       bastion: { name: 'Bastion', blurb: 'Turrets: far more damage, but they stay where you put them.', skills: [
         ['Pop-up Gun', 6, 'turret', { n: 1, life: 12, dmg: 26 }],
         ['Heavy Turret', 20, 'turret', { n: 1, life: 30, dmg: 60, rockets: true }],
@@ -181,21 +181,73 @@ const abilities = (() => {
     } },
   };
 
-  // Passive branches of the skill tree: [id, name, what one rank does, effect]. Three ranks each.
-  const PASSIVES = [
-    ['vit', 'Vitality', '+20 maximum health', () => { player.maxHp += 20; player.hp += 20; }],
-    ['fleet', 'Fleet Foot', '+5% movement speed', () => { G.mods.speed *= 1.05; }],
-    ['dead', 'Deadeye', '+8% weapon damage', () => { G.mods.dmg *= 1.08; }],
-    ['hands', 'Quick Hands', '10% faster reload', () => { G.mods.reload *= 0.9; }],
-    ['scav', 'Scavenger', '+15% money from kills', () => { G.mods.cash *= 1.15; }],
-    ['hard', 'Hardened', '8% less damage taken', () => { A.tough *= 0.92; }],
+  // ---- the skill tree --------------------------------------------------------------
+  // 51 nodes, the same shape for every subclass: a root, three branches of sixteen (a trunk of ten with six twigs),
+  // a crown where the branches meet, and a last node that takes points for ever. A node needs the node below it.
+  // Skills are not there from the start: the first comes with 10 points spent, then 20, 30 and 40.
+  // An effect is [name, what it says, what it does, the sign drawn on its node].
+  const EFF = {
+    hp: ['Vitality', '+10 maximum health', () => { player.maxHp += 10; player.hp += 10; }, '+'],
+    armor: ['Plating', '+10 maximum armour', () => { player.maxArmor += 10; player.armor += 10; }, '▣'],
+    tough: ['Hardened', '3% less damage taken', () => { A.tough *= 0.97; }, '◆'],
+    regen: ['Mending', '+0.5 health a second, always', () => { A.mend += 0.5; }, '✚'],
+    cash: ['Scavenger', '+8% money from kills', () => { G.mods.cash *= 1.08; }, '$'],
+    xp: ['Quick Study', '+6% XP from kills', () => { A.xpGain *= 1.06; }, '★'],
+    speed: ['Fleet Foot', '+3% movement speed', () => { G.mods.speed *= 1.03; }, '»'],
+    cd: ['Tempo', 'Skills recharge 4% faster', () => { A.cdTree *= 0.96; }, '↻'],
+    reach: ['Reach', 'Skills reach 6% further and last 6% longer', () => { A.reach *= 1.06; }, '↔'],
+    ammo: ['Deep Pockets', '+10% reserve ammunition for every weapon', () => weapons.pockets(1.1), '▤'],
+    ult: ['Momentum', 'The ultimate charges 10% faster', () => { A.ultGain *= 1.1; }, '⚡'],
+    wdmg: ['Deadeye', '+4% weapon damage', () => { G.mods.dmg *= 1.04; }, '✦'],
+    spow: ['Attunement', '+5% skill power', () => { A.power *= 1.05; }, '✧'],
+    reload: ['Quick Hands', '8% faster reload', () => { G.mods.reload *= 0.92; }, '⟳'],
+    melee: ['Butcher', '+15% blade and shove damage', () => { G.mods.melee *= 1.15; }, '⚔'],
+    aim: ['Steady', '10% tighter spread and recoil', () => { G.mods.spread *= 0.9; }, '◎'],
+    root: ['Recruit', '+10 maximum health. Every branch starts here.', () => { player.maxHp += 10; player.hp += 10; }, '●'],
+    apex: ['Apex', '+10% weapon damage and skill power. Needs the top of all three branches.', () => { G.mods.dmg *= 1.1; A.power *= 1.1; }, '▲'],
+    // The last node: it never fills.
+    inf: ['Ascension', 'Takes points for ever. Each: +1% maximum health, armour and ammunition, +0.5% weapon damage and skill power (healing, shields and buffs included). Needs every other node.',
+      () => { player.maxHp *= 1.01; player.hp *= 1.01; player.maxArmor *= 1.01; weapons.pockets(1.01); G.mods.dmg *= 1.005; A.inf++; }, '∞'],
+  };
+  // The two nodes each skill has: s = stronger, S = mastered.
+  for (const n of [1, 2, 3, 4]) {
+    EFF['s' + n] = [null, '+20% power', () => { A.pw[n] *= 1.2; }, String(n)];
+    EFF['S' + n] = [null, 'Mastered: +25% reach and duration, and whatever it summons stays until it is destroyed or replaced', () => { A.max[n] = true; }, n + '★'];
+  }
+  // Branch: its name and colour, the ten effects up its trunk, and six on its twigs (two pairs and two singles).
+  const BRANCHES = [
+    ['SURVIVAL', '#5fe08a', ['hp', 'armor', 'tough', 'hp', 'regen', 'armor', 'tough', 'hp', 'armor', 'tough'], ['s3', 'S3', 'hp', 'regen', 'cash', 'xp']],
+    ['TACTICS', '#ffd24a', ['speed', 'cd', 'reach', 'ammo', 'cd', 'speed', 'reach', 'cd', 'ammo', 'speed'], ['s4', 'S4', 'ult', 'ult', 'cash', 'xp']],
+    ['ASSAULT', '#ff5a4a', ['wdmg', 'spow', 'reload', 'wdmg', 'spow', 'melee', 'wdmg', 'spow', 'aim', 'wdmg'], ['s1', 'S1', 's2', 'S2', 'melee', 'aim']],
   ];
-  const MAXRANK = 3;
+  // The nodes: { id, x, y, eff, branch, needs: [ids] }, laid out on a 1000 x 650 sheet with the root at the bottom.
+  const TREE = [{ id: 0, x: 500, y: 585, eff: 'root', branch: 1, needs: [] }];
+  const tips = [];
+  BRANCHES.forEach(([, , trunk, twigs], b) => {
+    const dir = b - 1, at = [];
+    trunk.forEach((eff, j) => {
+      const id = TREE.length;
+      TREE.push({ id, x: 500 + dir * (110 + 210 * Math.sin(Math.PI * j / 9)), y: 535 - j * 50, eff, branch: b, needs: [j ? at[j - 1] : 0] });
+      at.push(id);
+    });
+    tips.push(at[9]);
+    // Twigs hang off trunk nodes 1, 3, 5 and 7: a pair, a single, a pair, a single.
+    [[1, [0, 1]], [3, [4]], [5, [2, 3]], [7, [5]]].forEach(([j, list], g) => {
+      const out = dir || (g % 2 ? 1 : -1);
+      let from = at[j];
+      list.forEach((t, k) => { const id = TREE.length; TREE.push({ id, x: TREE[at[j]].x + out * 60 * (k + 1), y: TREE[at[j]].y - 8, eff: twigs[t], branch: b, needs: [from] }); from = id; });
+    });
+  });
+  TREE.push({ id: 49, x: 500, y: 40, eff: 'apex', branch: 1, needs: tips });
+  TREE.push({ id: 50, x: 500, y: -14, eff: 'inf', branch: 1, needs: [49] });
+  const UNLOCK = 10;   // points spent per skill unlocked
 
   const A = {
-    OPS, PASSIVES, MAXRANK, op: 'pyro', sub: 'ember', cdMult: 1,
+    OPS, TREE, BRANCHES, EFF, UNLOCK, op: 'pyro', sub: 'ember', cdMult: 1,
     cd: { 1: 0, 2: 0, 3: 0 }, ult: 0,
-    rank: { 1: 0, 2: 0, 3: 0, 4: 0 }, pas: {}, sp: 0, xp: 0, need: 100, level: 1,
+    // The tree this run: nodes owned, points spent (the last node counts each time), and what the nodes add up to.
+    own: new Set(), spent: 0, inf: 0, sp: 0, xp: 0, need: 10, level: 1,
+    pw: { 1: 1, 2: 1, 3: 1, 4: 1 }, max: {}, power: 1, reach: 1, cdTree: 1, ultGain: 1, xpGain: 1, mend: 0,
     // Live effects. speed, guard, boost: what the running auras multiply; tough: the tree's damage reduction.
     speed: 1, guard: 1, boost: 1, tough: 1, leech: 0,
     over: 0,          // seconds of free ammunition and faster fire left
@@ -214,7 +266,7 @@ const abilities = (() => {
   const ZONE = {};
   for (const k in ZCOL) ZONE[k] = glow(ZCOL[k]);
   const GUN = new THREE.MeshStandardMaterial({ color: 0x3a4a3a, roughness: 0.6, metalness: 0.4, flatShading: true });
-  const EYE = new THREE.MeshBasicMaterial({ color: 0x6ac0ff });
+  const EYE = new THREE.MeshBasicMaterial({ color: 0x6ac0ff }), HOT = new THREE.MeshBasicMaterial({ color: 0xff6a2a });
   const VOID = new THREE.MeshBasicMaterial({ color: DARK, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
 
   A.skills = () => OPS[A.op].subs[A.sub].skills;
@@ -285,12 +337,18 @@ const abilities = (() => {
     }
   }
 
-  function sentry(i, life, dmg, rockets) {
+  // No more than `most` summons from one skill: casting again retires the oldest.
+  function cap(list, src, most) {
+    const mine = list.filter(o => o.src === src);
+    for (const o of mine.slice(0, Math.max(0, mine.length - most))) { scene.remove(o.mesh); list.splice(list.indexOf(o), 1); }
+  }
+
+  function sentry(i, life, dmg, rockets, src) {
     const p = player, f = flat(), side = i * 1.6, pos = { x: p.pos.x + f.x * 1.6 - f.z * side, y: 0, z: p.pos.z + f.z * 1.6 + f.x * side };
     level.resolve(pos, 0.4, 1.2);
     const g = figure([[0.5, 0.7, 0.5, 0, 0.35, 0], [0.34, 0.26, 0.4, 0, 0.9, 0], [0.08, 0.08, 0.5, 0, 0.92, 0.4], [0.2, 0.06, 0.02, 0, 0.98, 0.21, EYE]].concat(rockets ? [[0.16, 0.16, 0.34, 0.26, 0.95, 0.05]] : []), GUN);
     g.position.set(pos.x, 0, pos.z);
-    A.sentries.push({ x: pos.x, z: pos.z, t: life, cool: 0, dmg, rockets, rocketT: 1.5, mesh: g });
+    A.sentries.push({ src, x: pos.x, z: pos.z, t: life, cool: 0, dmg, rockets, rocketT: 1.5, mesh: g });
   }
   // The shop's turret: a long-lived gun; turret upgrades make it hit harder, last longer and fire rockets.
   A.turret = lv => sentry(0, 60 + 30 * lv, 16 * (1 + 0.5 * lv), lv >= 2);
@@ -395,29 +453,35 @@ const abilities = (() => {
       if (p.regen) { A.regen = p.regen * k; A.regenT = p.t; }
       if (p.shield) A.iframes = Math.max(A.iframes, p.shield);
     },
-    turret(p, k, w) {
-      for (let i = 0; i < p.n; i++) sentry(i - (p.n - 1) / 2, p.life * w, p.dmg * k, p.rockets);
+    turret(p, k, w, m) {
+      const life = m ? Infinity : p.life * w;
+      for (let i = 0; i < p.n; i++) sentry(i - (p.n - 1) / 2, life, p.dmg * k, p.rockets, p);
+      cap(A.sentries, p, p.n * 2);
       if (p.bars) bars(p.bars, 600);
     },
     bars(p, k) { bars(p.n, p.hp * k); },
     mine() { weapons.mines = Math.min(weapons.maxMines, weapons.mines + 1); weapons.placeMine(); },
-    // Small flying guns that circle you and shoot the nearest of the dead.
-    drone(p, k, w) {
-      for (let i = 0; i < p.n; i++) {
-        const mesh = figure([[0.34, 0.12, 0.34, 0, 0, 0], [0.5, 0.02, 0.08, 0, 0.08, 0], [0.08, 0.02, 0.5, 0, 0.08, 0], [0.1, 0.05, 0.02, 0, -0.02, 0.18, EYE]], GUN);
-        A.drones.push({ ang: i / p.n * 6.283, t: p.life * w, cool: rand(p.rate), rate: p.rate, dmg: p.dmg * k, mesh });
+    // Drones. scout: circles you, one hard shot at long range. combat: circles you, a shotgun blast that hits
+    // everything close to its target. hunter: flies off after the nearest of the dead and burns what is under it.
+    drone(p, k, w, m) {
+      for (let i = 0; i < (p.n || 1); i++) {
+        const mesh = figure([[0.34, 0.12, 0.34, 0, 0, 0], [0.5, 0.02, 0.08, 0, 0.08, 0], [0.08, 0.02, 0.5, 0, 0.08, 0], [0.1, 0.05, 0.02, 0, -0.02, 0.18, p.type === 'hunter' ? HOT : EYE]], GUN);
+        if (p.type !== 'scout') mesh.scale.setScalar(p.type === 'hunter' ? 1.5 : 1.25);
+        A.drones.push({ src: p, type: p.type, ang: rand(6.283), t: m ? Infinity : p.life * w, cool: rand(p.rate || 0.2), rate: p.rate, dmg: p.dmg * k, range: p.range, blast: p.blast, x: player.pos.x, z: player.pos.z, goal: null, seek: 0, mesh });
       }
+      cap(A.drones, p, p.cap);
     },
     // Walking machines (or hounds) that go to the nearest of the dead and hit everything round them.
-    android(p, k, w) {
+    android(p, k, w, m) {
       const f = flat(), n = p.n || 1;
       for (let i = 0; i < n; i++) {
         const mesh = p.hound
           ? figure([[0.36, 0.4, 1.0, 0, 0.55, 0], [0.26, 0.26, 0.34, 0, 0.75, 0.6], [0.1, 0.1, 0.04, 0, 0.8, 0.78, EYE], [0.1, 0.5, 0.1, 0.14, 0.25, 0.35], [0.1, 0.5, 0.1, -0.14, 0.25, 0.35], [0.1, 0.5, 0.1, 0.14, 0.25, -0.35], [0.1, 0.5, 0.1, -0.14, 0.25, -0.35]], GUN)
           : figure([[0.9, 1.1, 0.55, 0, 1.75, 0], [0.5, 0.45, 0.45, 0, 2.55, 0], [0.34, 0.1, 0.04, 0, 2.58, 0.24, EYE], [0.3, 1.1, 0.3, 0.62, 1.7, 0], [0.3, 1.1, 0.3, -0.62, 1.7, 0], [0.34, 1.2, 0.36, 0.24, 0.6, 0], [0.34, 1.2, 0.36, -0.24, 0.6, 0]], GUN);
         mesh.scale.setScalar(p.big || 1);
-        A.bots.push({ x: player.pos.x + f.x * 2 + i - n / 2, z: player.pos.z + f.z * 2, t: p.life * w, dmg: p.dmg * k, r: p.r, speed: p.speed || 4.5, guns: (p.guns || 0) * k, cool: 0, shot: 0, seek: 0, goal: null, mesh });
+        A.bots.push({ src: p, x: player.pos.x + f.x * 2 + i - n / 2, z: player.pos.z + f.z * 2, t: m ? Infinity : p.life * w, dmg: p.dmg * k, r: p.r, speed: p.speed || 4.5, guns: (p.guns || 0) * k, cool: 0, shot: 0, seek: 0, goal: null, mesh });
       }
+      cap(A.bots, p, n);
     },
     // Strikes from above on random enemies inside a circle, for t seconds. follow: the circle moves with you.
     storm(p, k, w) {
@@ -460,7 +524,7 @@ const abilities = (() => {
       turret: () => `${p.n > 1 ? p.n + ' turrets' : 'A turret'} for ${p.life} s, ${p.dmg} a shot${p.rockets ? ', with rockets' : ''}`,
       bars: () => `${p.n} barricades in front of you`,
       mine: () => 'A mine at your feet',
-      drone: () => `${p.n > 1 ? p.n + ' drones' : 'A drone'} for ${p.life} s, ${p.dmg} a shot`,
+      drone: () => ({ scout: `A scout drone (two at most): ${p.dmg} a shot out to ${p.range} m, slowly`, combat: `A shotgun drone (two at most): ${p.dmg} to everything near its target`, hunter: `${p.n} flame drones that fly out and hunt, burning what is under them` }[p.type]) + ` for ${p.life} s`,
       android: () => `${p.hound ? (p.n || 1) + ' hounds' : 'An android'} for ${p.life} s, ${p.dmg} a hit${p.guns ? ', armed' : ''}`,
       storm: () => `Strikes of ${p.dmg} ${p.follow ? 'all round you' : 'where you point'} for ${p.t} s`,
       pull: () => `A hole that drags them in for ${p.t} s, then ${p.boom}`,
@@ -481,7 +545,8 @@ const abilities = (() => {
     if (A.lure) scene.remove(A.lure.mesh);
     if (A.pull) scene.remove(A.pull.mesh);
     Object.assign(A, {
-      cd: { 1: 0, 2: 0, 3: 0 }, ult: 0, rank: { 1: 0, 2: 0, 3: 0, 4: 0 }, pas: {}, sp: 0, xp: 0, need: 100, level: 1,
+      cd: { 1: 0, 2: 0, 3: 0 }, ult: 0, own: new Set(), spent: 0, inf: 0, sp: 0, xp: 0, need: 10, level: 1,
+      pw: { 1: 1, 2: 1, 3: 1, 4: 1 }, max: {}, power: 1, reach: 1, cdTree: 1, ultGain: 1, xpGain: 1, mend: 0,
       speed: 1, guard: 1, boost: 1, tough: 1, leech: 0, over: 0, iframes: 0, hidden: 0, lure: null, pull: null, regen: 0, regenT: 0,
       zones: [], sentries: [], queue: [], orbs: [], auras: [], drones: [], bots: [], storms: [],
     });
@@ -495,39 +560,50 @@ const abilities = (() => {
     A.shatter = A.op === 'frost';
   };
 
-  // XP from a kill. A full bar is a skill point; the next bar is 1.2 times as long.
+  // XP from a kill (stronger waves pay more). A full bar is a skill point; the next bar is 1.2 times as long.
   A.onKill = e => {
-    A.ult = Math.min(A.ultCost(), A.ult + (e.d.boss ? 20 : 1));
+    A.ult = Math.min(A.ultCost(), A.ult + (e.d.boss ? 20 : 1) * A.ultGain);
     if (A.leech) player.hp = Math.min(player.maxHp, player.hp + A.leech);
-    A.xp += Math.max(4, Math.sqrt(e.d.score || 10) * 3);
-    while (A.xp >= A.need) {
-      A.xp -= A.need; A.need = Math.round(A.need * 1.2); A.level++; A.sp++;
-      hud.feed(`LEVEL ${A.level}  ·  skill point: press L`, 'good');
-      audio.waveClear();
-    }
+    A.xp += Math.max(4, Math.sqrt(e.d.score || 10) * 3) * (G.wave.str || 1) * A.xpGain;
+    let ups = 0;
+    while (A.xp >= A.need) { A.xp -= A.need; A.need = Math.round(A.need * 1.2); A.level++; A.sp++; ups++; }
+    if (ups) { hud.feed(`LEVEL ${A.level}  ·  ${A.sp} skill point${A.sp > 1 ? 's' : ''}: press L`, 'good'); audio.pickup(); }
   };
 
-  // Spend a skill point on a node of the tree: a skill slot (1 to 4) or a passive id. False when it cannot be bought.
-  A.buy = node => {
-    const skill = node >= 1 && node <= 4, have = skill ? A.rank[node] : A.pas[node] || 0, pas = PASSIVES.find(x => x[0] === node);
-    if (A.sp <= 0 || have >= MAXRANK || (!skill && !pas)) return false;
-    A.sp--;
-    if (skill) A.rank[node]++; else { A.pas[node] = have + 1; pas[3](); }
+  // A node's name and text for this subclass (the skill nodes carry the skill's own name).
+  A.nodeInfo = node => {
+    const e = EFF[node.eff], m = /^[sS]([1-4])$/.exec(node.eff);
+    return { name: m ? A.def(+m[1])[0] + (node.eff[0] === 'S' ? ': mastery' : ': power') : e[0], text: e[1], sign: e[3] };
+  };
+  A.unlocked = slot => A.spent >= slot * UNLOCK;
+  // Can this node take a point now? Its lower nodes must be owned; the last node needs all fifty others.
+  A.open = node => (node.id === 50 ? A.own.size >= 50 : !A.own.has(node.id) && node.needs.every(n => A.own.has(n)));
+  // Spend a skill point on a node (by id). False when it cannot be bought.
+  A.buy = id => {
+    const node = TREE[id];
+    if (!node || A.sp <= 0 || !A.open(node)) return false;
+    const before = [1, 2, 3, 4].filter(A.unlocked).length;
+    A.sp--; A.spent++; A.own.add(id);
+    EFF[node.eff][2]();
+    const now = [1, 2, 3, 4].filter(A.unlocked).length;
+    if (now > before) hud.banner(A.def(now)[0].toUpperCase(), `Skill ${now} unlocked: ${A.describe(A.def(now))}`);
     return true;
   };
 
   A.cast = slot => {
     slot = { q: 1, e: 2, x: 4 }[slot] || +slot;   // the old letters still work for callers that use them
     if (G.state !== 'playing' || player.dead || !A.def(slot)) return false;
-    const [name, cd, kind, p] = A.def(slot), rank = A.rank[slot];
+    if (!A.unlocked(slot)) { hud.feed(`SKILL ${slot} UNLOCKS AT ${slot * UNLOCK} POINTS SPENT (${A.spent})`, 'head'); return false; }
+    const [name, cd, kind, p] = A.def(slot);
     if (slot === 4) {
       if (A.ult < A.ultCost()) { audio.empty(); return false; }
       A.ult = 0;
     } else {
       if (A.cd[slot] > 0) { audio.empty(); return false; }
-      A.cd[slot] = cd * A.cdMult * (1 - 0.08 * rank);   // each rank recharges 8% faster
+      A.cd[slot] = cd * A.cdMult * A.cdTree;
     }
-    PRIM[kind](p, 1 + 0.3 * rank, rank >= MAXRANK ? 1.25 : 1);
+    // Strength: the tree's skill power, this skill's own node, and the last node's half percents. Reach likewise.
+    PRIM[kind](p, A.power * A.pw[slot] * (1 + 0.005 * A.inf), A.reach * (A.max[slot] ? 1.25 : 1), !!A.max[slot]);
     audio.ability(slot === 4);
     hud.feed(name.toUpperCase(), 'good');
     return true;
@@ -538,6 +614,7 @@ const abilities = (() => {
     for (const k of [1, 2, 3]) A.cd[k] = Math.max(0, A.cd[k] - dt);
     A.iframes = Math.max(0, A.iframes - dt);
     if (A.regenT > 0) { A.regenT -= dt; p.hp = Math.min(p.maxHp, p.hp + A.regen * dt); }
+    if (A.mend && !p.dead) p.hp = Math.min(p.maxHp, p.hp + A.mend * dt);
     const was = A.hidden > 0;
     A.hidden = Math.max(0, A.hidden - dt);
     if (was && A.hidden <= 0 && hideEnd) { pulse(s.x, s.z, hideEnd[0], hideEnd[1], hideEnd[2], DARK); hideEnd = null; }   // step out of the dark with a bang
@@ -591,18 +668,34 @@ const abilities = (() => {
     for (let i = A.drones.length - 1; i >= 0; i--) {
       const d = A.drones[i];
       d.t -= dt; d.cool -= dt; d.ang += dt * 1.6;
-      const x = s.x + Math.cos(d.ang) * 1.7, z = s.z + Math.sin(d.ang) * 1.7, y = s.y + 2.3 + Math.sin(d.ang * 3) * 0.15;
-      d.mesh.position.set(x, y, z); d.mesh.rotation.y = -d.ang;
       if (d.t <= 0) { scene.remove(d.mesh); A.drones.splice(i, 1); continue; }
+      const y = s.y + 2.3 + Math.sin(d.ang * 3) * 0.15;
+      if (d.type === 'hunter') {   // flies to the nearest of the dead and hangs over it, burning
+        d.seek -= dt;
+        if (d.seek <= 0 || !d.goal || d.goal.dead) { d.seek = 0.4; d.goal = null; let bd = 60; around(d.x, d.z, 60, (e, dist) => { if (dist < bd) { bd = dist; d.goal = e; } }); }
+        const tx = d.goal ? d.goal.pos.x : s.x + Math.cos(d.ang) * 3, tz = d.goal ? d.goal.pos.z : s.z + Math.sin(d.ang) * 3, dx = tx - d.x, dz = tz - d.z, dist = Math.hypot(dx, dz) || 1;
+        if (dist > 1) { d.x += dx / dist * 13 * dt; d.z += dz / dist * 13 * dt; }
+        d.mesh.position.set(d.x, y, d.z); d.mesh.rotation.y = Math.atan2(dx, dz);
+        if (d.cool <= 0 && d.goal && dist < 4) {
+          d.cool = 0.25;
+          around(d.x, d.z, d.range, e => enemies.damage(e, d.dmg * 0.25, {}));
+          fx.sprite(Math.random() < 0.5 ? 'flame_03' : 'fire_01', d.x + rand(-1.5, 1.5), 1, d.z + rand(-1.5, 1.5), { size: 1.6, grow: 1.4, life: 0.45, rise: 1.2, add: true, color: 0xffb060 });
+          audio.flame();
+        }
+        continue;
+      }
+      const x = s.x + Math.cos(d.ang) * 1.7, z = s.z + Math.sin(d.ang) * 1.7;
+      d.mesh.position.set(x, y, z); d.mesh.rotation.y = -d.ang;
       if (d.cool > 0) continue;
+      let best = null, bd = d.range;
+      around(x, z, d.range, (e, dist) => { if (dist < bd) { bd = dist; best = e; } });
+      if (!best) { d.cool = 0.2; continue; }
       d.cool = d.rate;
-      let best = null, bd = 17;
-      around(x, z, 17, (e, dist) => { if (dist < bd) { bd = dist; best = e; } });
-      if (!best) continue;
       const to = [best.pos.x, best.pos.y + best.d.h * 0.6, best.pos.z];
-      fx.tracer([x, y, z], to, 0xffe2a0);
+      fx.tracer([x, y, z], to, d.type === 'scout' ? 0x9adcff : 0xffe2a0);
       audio.sentry({ x, z });
-      enemies.damage(best, d.dmg, { dx: to[0] - x, dz: to[2] - z, x: to[0], y: to[1], z: to[2] });
+      if (d.blast) { around(to[0], to[2], d.blast, e => enemies.damage(e, d.dmg, { dx: e.pos.x - x, dz: e.pos.z - z, boom: true })); fx.burst(to[0], 1, to[2], { n: 8, color: 0xffd080, speed: 5, life: 0.25, size: 0.07 }); }   // a shotgun blast
+      else enemies.damage(best, d.dmg, { dx: to[0] - x, dz: to[2] - z, x: to[0], y: to[1], z: to[2] });
     }
 
     for (let i = A.bots.length - 1; i >= 0; i--) {
@@ -650,6 +743,9 @@ const abilities = (() => {
         const sx = z.x + rand(-z.r, z.r) * 0.7, sz = z.z + rand(-z.r, z.r) * 0.7;
         if (z.kind === 'fire') fx.sprite(Math.random() < 0.5 ? 'flame_03' : 'fire_01', sx, 0.7, sz, { size: 1.3, grow: 0.8, life: 0.55, rise: 1.6, add: true, color: 0xffb060 });
         else if (z.kind === 'shock') fx.sprite('spark_04', sx, 0.9, sz, { size: 1.5, life: 0.2, add: true, color: 0x9adcff });
+        else if (z.kind === 'toxic') fx.sprite('smoke_05', sx, 0.9, sz, { size: 1.6, grow: 1.2, life: 0.9, rise: 0.6, color: 0x7cff4a, opacity: 0.55 });
+        else if (z.kind === 'rift') fx.sprite('twirl_02', sx, 0.9, sz, { size: 1.4, grow: 0.5, life: 0.6, add: true, color: DARK, spin: 5 });
+        else if (z.kind === 'light') fx.sprite('flare_01', sx, 1, sz, { size: 1.3, grow: 0.8, life: 0.45, rise: 1, add: true, color: LIGHT });
         else fx.sprite('star_06', sx, 0.6, sz, { size: 0.9, grow: 0.6, life: 0.5, rise: 0.5, add: true, color: ZCOL[z.kind] });
       }
       if (z.heal && Math.hypot(s.x - z.x, s.z - z.z) < z.r) p.hp = Math.min(p.maxHp, p.hp + z.heal * dt);

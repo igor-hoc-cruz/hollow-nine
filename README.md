@@ -35,8 +35,14 @@ A first-person horror shooter for the browser, with two ways to play and three d
 - **Operators**: ten of them (PYRO, VOLT, MECH, FROST, MEDIC, SHADE, BREAKER, WARDEN, HUNTER, ORACLE), each with three
   subclasses, each subclass with four skills on keys 1 to 4: a light quick one, a heavy one, a support one and an
   ultimate that 200 kills charge. All 120 are rows of one table at the top of `js/abilities.js`.
-- **XP and the skill tree**: every kill gives XP. A full bar is a skill point and the next bar is 1.2 times as long.
-  L opens the tree: three ranks for each skill and six passive branches.
+- **XP and the skill tree**: every kill gives XP. The first skill point takes 10 XP, and each one after takes 1.2
+  times as much. L opens the tree: 51 nodes in three branches (Survival, Tactics, Assault) that start at one root and
+  meet at the top. A node needs the node below it. You start with no skills: the first unlocks with 10 points spent,
+  then 20, 30 and 40. The last node takes points for ever: each adds 1% health, armour and ammunition and 0.5% weapon
+  and skill power.
+- **Summons**: a skill's mastery node makes its drones, turrets, androids and hounds stay for good; casting again
+  retires the oldest. The drone subclass keeps at most two scouts (long range, slow shots) and two shotgun drones
+  (area damage); its ultimate sends three flame drones off to hunt.
 - **Money and the trader**: every kill pays. Between waves the trader (marked `$$$` on the radar; a walk away on the
   huge maps) sells weapons, ammunition, medkits, armour, mines, barricades and turrets for 50 seconds; Enter calls
   the next wave sooner.
@@ -175,7 +181,7 @@ FPS.use();                   // throw the objective's switch when next to it
 FPS.G.settings.map = 'deepstore'; FPS.start();   // maps: 'depot', 'city', 'forest', 'wall', 'yard', 'depotOld' (horde), 'containment', 'deepstore'
 FPS.cast(1);                 // a skill: 1, 2, 3 or 4 (the ultimate)
 FPS.buy('smg');              // the trader: a weapon line's next tier, or 'ammo', 'med', 'armor', 'mines', 'bars', 'turret'
-FPS.spend(1);                // a skill point: a skill slot, or a passive id such as 'vit'
+FPS.spend(0);                // a skill point on a tree node, by id (0 is the root; FPS.abilities.TREE lists them)
 FPS.G.settings.op = 'volt'; FPS.G.settings.subs = { volt: 'rail' }; FPS.start();   // operator and subclass
 FPS.build('bar');            // or 'turret': place what was bought
 FPS.vehicle.use();           // get in or out of a vehicle, or on or off a gun, when one is in reach
