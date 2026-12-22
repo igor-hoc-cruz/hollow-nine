@@ -14,6 +14,7 @@ const player = {
     Object.assign(this.vel, { x: 0, y: 0, z: 0 });
     Object.assign(this, {
       yaw: 0, pitch: 0, recoilP: 0, recoilY: 0, hp: 100, maxHp: 100, armor: 0, maxArmor: 100,
+      slideT: 0, slideCd: 0, slideN: 0, cWas: false,
       crouch: 0, eyeH: 1.65, onGround: true, sprinting: false, dead: false, bob: 0, roll: 0, lightOn: true, battery: 100,
     });
   },
@@ -49,8 +50,18 @@ const player = {
     }
 
     // Crouch is C only: Ctrl+W would close the browser tab mid-fight.
-    this.crouch = approach(this.crouch, k.KeyC ? 1 : 0, dt * 8);
-    this.eyeH = lerp(1.65, 1.0, this.crouch);
+    // Slide: press crouch while sprinting. A burst of speed in the direction you were running that bleeds off;
+    // you stay low and cannot steer, and the dead in the way are knocked aside. Jumping out of it keeps the speed.
+    this.slideCd -= dt;
+    if (k.KeyC && !this.cWas && this.sprinting && this.onGround && this.slideCd <= 0) {
+      const v = Math.hypot(this.vel.x, this.vel.z) || 1;
+      this.slideT = 0.75; this.slideCd = 1.3; this.slideN++; this.slideDir = [this.vel.x / v, this.vel.z / v];
+      audio.slide();
+    }
+    this.cWas = !!k.KeyC;
+    const sliding = this.slideT > 0;
+    this.crouch = approach(this.crouch, k.KeyC || sliding ? 1 : 0, dt * (sliding ? 16 : 8));
+    this.eyeH = lerp(1.65, sliding ? 0.8 : 1.0, this.crouch);
     const height = lerp(1.8, 1.15, this.crouch);
 
     let mx = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0), mz = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0);
@@ -63,7 +74,20 @@ const player = {
     const a = Math.min(1, (this.onGround ? 11 : 2.2) * dt);
     this.vel.x += (wx - this.vel.x) * a;
     this.vel.z += (wz - this.vel.z) * a;
-    if (k.Space && this.onGround) { this.vel.y = 7.6; this.onGround = false; audio.step(true); }
+    if (sliding) {
+      this.slideT -= dt;
+      const sp = lerp(6, 13.5, Math.max(0, this.slideT) / 0.75) * G.mods.speed;
+      this.vel.x = this.slideDir[0] * sp; this.vel.z = this.slideDir[1] * sp;
+      for (const e of enemies.list) {   // each one in the way is hit once per slide
+        if (e.dead || e.d.boss || e.slid === this.slideN) continue;
+        const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z;
+        if (dx * dx + dz * dz > 1.7) continue;
+        e.slid = this.slideN;
+        enemies.damage(e, 14, { dx, dz, boom: true, x: e.pos.x, y: 0.5, z: e.pos.z });
+        if (!e.dead) e.stag = Math.max(e.stag || 0, 0.9);
+      }
+    }
+    if (k.Space && this.onGround) { this.vel.y = 7.6; this.onGround = false; this.slideT = 0; audio.step(true); }
     this.vel.y -= 21 * dt;
 
     this.pos.x += this.vel.x * dt; this.pos.y += this.vel.y * dt; this.pos.z += this.vel.z * dt;

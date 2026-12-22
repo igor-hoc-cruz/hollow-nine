@@ -28,8 +28,29 @@ const fx = (() => {
     return new THREE.CanvasTexture(c);
   }
 
+  // Billboard sprites from the effect pack: flames, smoke, sparks, flashes. A fixed pool, oldest reused first.
+  const S = [];
+  let sNext = 0;
+
   const F = {
+    // name: a sprite of assets.tex. o: size, grow (size gained per second), life, rise, color, add (glow), spin.
+    sprite(name, x, y, z, o) {
+      const map = assets.tex[name];
+      if (!map || !S.length) return;
+      const s = S[sNext]; sNext = (sNext + 1) % S.length;
+      const m = s.mesh.material;
+      m.map = map; m.color.set(o.color === undefined ? 0xffffff : o.color); m.blending = o.add ? THREE.AdditiveBlending : THREE.NormalBlending;
+      m.rotation = Math.random() * 6.28; m.opacity = 1;
+      Object.assign(s, { life: o.life || 0.6, max: o.life || 0.6, size: o.size || 1, grow: o.grow || 0, rise: o.rise || 0, spin: o.spin || 0, peak: o.opacity || 1 });
+      s.mesh.position.set(x, y, z); s.mesh.scale.setScalar(s.size); s.mesh.visible = true;
+    },
+
     init(scene) {
+      for (let i = 0; i < 90; i++) {
+        const mesh = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
+        mesh.visible = false; scene.add(mesh);
+        S.push({ mesh, life: 0 });
+      }
       parts = instanced(scene, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), NP);
       for (let i = 0; i < NP; i++) P.push({ life: 0 });
       decals = instanced(scene, new THREE.PlaneGeometry(1, 1),
@@ -69,6 +90,7 @@ const fx = (() => {
     },
 
     reset() {
+      for (const s of S) { s.life = 0; s.mesh.visible = false; }
       for (let i = 0; i < NP; i++) { P[i].life = 0; hide(parts, i); }
       for (let i = 0; i < ND; i++) hide(decals, i);
       for (let i = 0; i < NB; i++) hide(pools, i);
@@ -135,6 +157,13 @@ const fx = (() => {
     },
 
     update(dt) {
+      for (const s of S) {
+        if (s.life <= 0) continue;
+        s.life -= dt;
+        if (s.life <= 0) { s.mesh.visible = false; continue; }
+        s.size += s.grow * dt; s.mesh.scale.setScalar(s.size); s.mesh.position.y += s.rise * dt;
+        s.mesh.material.rotation += s.spin * dt; s.mesh.material.opacity = Math.min(1, s.life / s.max * 2) * s.peak;
+      }
       let moved = false;
       for (let i = 0; i < NP; i++) {
         const p = P[i];

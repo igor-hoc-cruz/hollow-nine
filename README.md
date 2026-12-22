@@ -32,14 +32,21 @@ A first-person horror shooter for the browser, with two ways to play and three d
 
 Runs pay credits for permanent unlocks in the armoury; records are kept per map and difficulty; a daily
 challenge adds two modifiers for double credits.
-Plain HTML and JavaScript, no build step. Three.js r159 is the only library (`vendor/three.min.js`, loaded locally).
-All sound is synthesised with Web Audio; all textures are drawn on canvases at start-up.
+- **Slide**: press crouch (C) while sprinting to slide: a burst of speed, low to the ground, that knocks the dead
+  aside. Jump out of it to keep the speed.
+
+Plain HTML and JavaScript, no build step. Three.js r159 is the only library (`vendor/`, loaded locally).
+Models, effect sprites and a few sounds are by Kenney (CC0, see `assets/CREDITS.txt`); the rest of the sound is
+synthesised and the level textures are drawn on canvases at start-up. If the asset files cannot load, the game
+falls back to its built-in box shapes.
 
 ## Play
 
 - **Online**: https://igor-hoc-cruz.github.io/hollow-nine/
-- **Locally: double-click `Play Hollow Nine.bat`.** It opens the game in your default browser, where the mouse is
-  locked to the game and the game goes fullscreen (both can be turned off in the pause menu). No server needed.
+- **Locally: double-click `Play Hollow Nine.bat`.** It serves this folder on this PC only (Python's built-in
+  server, port 5737) and opens the game in your default browser, where the mouse is locked to the game and the
+  game goes fullscreen (both can be turned off in the pause menu). Close the black window to stop it.
+  Opening `index.html` directly still works, but without the models: browsers do not load them from a plain file.
 - Or serve the folder with any static web server.
 
 Where the browser refuses mouse lock (an embedded preview, for example), the game switches to free-mouse mode on
@@ -50,7 +57,7 @@ keys turn as well.
 |---|---|---|---|
 | W A S D | move | Mouse left | fire |
 | Shift | sprint | Mouse right | aim down sights |
-| C | crouch (silent steps) | R | reload |
+| C | crouch (silent steps); while sprinting: slide | R | reload |
 | Space | jump | G | grenade |
 | 1 to 8, wheel | weapons | Q, E | agent abilities (E first uses a switch, a vehicle or a gun if one is in reach) |
 | V | shove (melee) | X | ultimate (charged by kills) |
@@ -64,7 +71,8 @@ keys turn as well.
 | File | What it holds |
 |---|---|
 | `js/ctx.js` | shared state `G` and small helpers |
-| `js/audio.js` | every sound, synthesised |
+| `js/audio.js` | every sound: synthesised, plus recorded samples from the pack |
+| `js/assets.js` | loads the models, effect sprites and sounds of `assets/`, with fallbacks |
 | `js/level.js` | tile map, world geometry, colliders, navigation, ray casts |
 | `js/fx.js` | particles, decals, tracers, casings, flash lights, dust |
 | `js/player.js` | movement, collision, camera, health, flashlight |
@@ -87,6 +95,7 @@ at the top of `js/enemies.js`, weapon stats at the top of `js/weapons.js`.
 `window.FPS` drives the game without pointer lock or real time:
 
 ```js
+await FPS.ready;             // the model pack has loaded (or failed)
 FPS.start();                 // new run in test mode
 FPS.step(2);                 // simulate 2 seconds, then draw one frame
 FPS.sim();                   // one 1/60 s step without drawing (long scripted runs)

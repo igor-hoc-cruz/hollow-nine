@@ -9,6 +9,13 @@ const allies = (() => {
   const JACKETS = [0x2f6aa8, 0xb8862a, 0x8a3f8f], SKIN = mat(0xc49a7c), LEGS = mat(0x2a2f38), GUN = mat(0x15171a);
 
   function build(i) {
+    const model = assets.clone('keeper', 1.8);
+    if (model) {   // the character model with its own walk, idle and shooting animations
+      const mixer = new THREE.AnimationMixer(model), acts = {};
+      for (const n of ['idle', 'walk', 'holding-both-shoot']) { const c = THREE.AnimationClip.findByName(model.userData.clips, n); if (c) acts[n] = mixer.clipAction(c); }
+      Object.assign(model.userData, { mixer, acts, now: null });
+      return model;
+    }
     const g = new THREE.Group(), jacket = mat(JACKETS[i % JACKETS.length]);
     const part = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(BOX, m); b.scale.set(w, h, d); b.position.set(x, y, z); b.castShadow = true; g.add(b); };
     part(0.17, 0.9, 0.19, LEGS, 0.13, 0.45, 0); part(0.17, 0.9, 0.19, LEGS, -0.13, 0.45, 0);
@@ -25,7 +32,7 @@ const allies = (() => {
     if (S.list.length >= S.MAX) return false;
     const mesh = build(S.list.length);
     scene.add(mesh);
-    S.list.push({ pos: { x, y: 0, z }, yaw: 0, hp: 120, max: 120, cool: rand(0.3), side: S.list.length - 1, mesh });
+    S.list.push({ pos: { x, y: 0, z }, yaw: 0, hp: 120, max: 120, cool: rand(0.3), side: S.list.length - 1, mesh, shotT: 0 });
     return true;
   };
 
@@ -59,6 +66,7 @@ const allies = (() => {
           const from = [a.pos.x, 1.35, a.pos.z], to = [best.pos.x, best.pos.y + best.d.h * 0.6, best.pos.z];
           a.yaw = Math.atan2(to[0] - from[0], to[2] - from[2]);
           if (level.los(from, to)) {
+            a.shotT = 0.4;
             fx.tracer(from, to, 0xffe2a0);
             audio.sentry(a.pos);
             enemies.damage(best, 14, { dx: to[0] - from[0], dz: to[2] - from[2], x: to[0], y: to[1], z: to[2] });
@@ -72,6 +80,13 @@ const allies = (() => {
         continue;
       }
       a.mesh.position.set(a.pos.x, 0, a.pos.z); a.mesh.rotation.y = a.yaw;
+      const u = a.mesh.userData;
+      if (u.mixer) {   // pick the animation that fits what the survivor is doing
+        a.shotT -= dt;
+        const want = a.shotT > 0 ? 'holding-both-shoot' : d > 1.2 ? 'walk' : 'idle';
+        if (u.now !== want && u.acts[want]) { if (u.acts[u.now]) u.acts[u.now].stop(); u.acts[want].play(); u.now = want; }
+        u.mixer.update(dt);
+      }
     }
   };
 

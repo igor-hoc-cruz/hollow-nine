@@ -1,5 +1,5 @@
 'use strict';
-// Every sound is synthesised with Web Audio: no audio files.
+// Sounds are synthesised with Web Audio; a few recorded ones from the asset pack are layered in when they have loaded.
 
 const audio = (() => {
   let ac = null, master = null, nbuf = null, beatT = 0, creakT = 6, pad = null, danger = 0, pulseT = 0, pulseN = 0;
@@ -8,6 +8,20 @@ const audio = (() => {
   function room() {
     if (ac.currentTime - winT > 0.05) { winT = ac.currentTime; winN = 0; }
     return ++winN <= 6;
+  }
+  // Recorded sounds from the asset pack: raw files wait in `raw` until there is an audio context to decode them.
+  const raw = {}, bufs = {};
+  function decode() {
+    for (const k in raw) { ac.decodeAudioData(raw[k]).then(b => { bufs[k] = b; }, () => {}); delete raw[k]; }
+  }
+  // Plays a recorded sound if it has loaded; returns false so the caller can fall back to the synth.
+  function sample(name, gain, pos, rate) {
+    if (!ok() || !bufs[name]) return false;
+    if (!room()) return true;
+    const src = ac.createBufferSource();
+    src.buffer = bufs[name]; src.playbackRate.value = rate || 1;
+    src.connect(out(gain, pos)); src.start();
+    return true;
   }
   // Sounds are skipped while the context is suspended, so nothing piles up before the first click.
   const ok = () => ac && ac.state === 'running';
@@ -20,6 +34,7 @@ const audio = (() => {
     master = ac.createGain();
     master.gain.value = G.settings.volume;
     master.connect(ac.createDynamicsCompressor()).connect(ac.destination);
+    decode();
 
     nbuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
     const d = nbuf.getChannelData(0);
@@ -114,6 +129,8 @@ const audio = (() => {
 
   return {
     init,
+    addSample(name, data) { raw[name] = data; if (ac) decode(); },
+    slide() { if (ok()) noise({ filter: 'bandpass', f0: 1400, f1: 300, q: 0.8, dur: 0.7, gain: 0.3, att: 0.03 }); },
     setVolume(v) { if (master) master.gain.value = v; },
     shot(kind) { SHOTS[kind](); },
     enemyShot(pos) { noise({ filter: 'bandpass', f0: 1300, f1: 500, dur: 0.11, gain: 0.5, pos }); tone({ f0: 170, f1: 60, dur: 0.08, gain: 0.25, pos }); },
@@ -146,18 +163,21 @@ const audio = (() => {
     death(pos, big) { tone({ type: 'sawtooth', f0: big ? 140 : 420, f1: big ? 30 : 90, dur: big ? 0.9 : 0.35, gain: 0.3, pos }); noise({ f0: 800, f1: 100, dur: 0.3, gain: 0.3, pos }); },
     spit(pos) { noise({ filter: 'bandpass', f0: 500, f1: 1600, dur: 0.18, gain: 0.3, pos }); },
     thud(pos) { tone({ f0: 70, f1: 30, dur: 0.4, gain: 0.8, pos }); noise({ f0: 400, f1: 60, dur: 0.5, gain: 0.6, pos }); },
-    explosion(pos) { noise({ f0: 1000, f1: 50, dur: 1.1, gain: 1.1, pos }); tone({ f0: 95, f1: 24, dur: 0.8, gain: 0.9, pos }); },
+    explosion(pos) {
+      sample(Math.random() < 0.5 ? 'explosionCrunch_000' : 'explosionCrunch_002', 1, pos, rand(0.85, 1.1));   // crunch on top of the synth boom
+      noise({ f0: 1000, f1: 50, dur: 1.1, gain: 1.1, pos }); tone({ f0: 95, f1: 24, dur: 0.8, gain: 0.9, pos });
+    },
     bounce(pos) { tone({ type: 'triangle', f0: 700, f1: 400, dur: 0.04, gain: 0.08, pos }); },
     spitter(pos) { tone({ type: 'square', f0: 240, f1: 520, dur: 0.3, gain: 0.14, pos }); noise({ filter: 'bandpass', f0: 700, q: 4, dur: 0.3, gain: 0.2, pos }); },
     stalker(pos) { noise({ filter: 'bandpass', f0: 2600, f1: 900, q: 5, dur: 0.45, gain: 0.3, pos, att: 0.08 }); tone({ f0: 1500, f1: 600, dur: 0.4, gain: 0.07, pos }); },
     matron(pos) { tone({ type: 'sawtooth', f0: 520, f1: 110, dur: 0.8, gain: 0.4, pos, att: 0.05 }); noise({ f0: 1200, f1: 200, dur: 0.6, gain: 0.3, pos }); },
     melee() { noise({ f0: 500, f1: 150, dur: 0.12, gain: 0.35 }); },
-    arc() { noise({ filter: 'bandpass', f0: rand(2500, 4500), q: 3, dur: 0.07, gain: 0.22 }); tone({ type: 'sawtooth', f0: rand(90, 130), dur: 0.07, gain: 0.12 }); },
+    arc() { if (sample('laserSmall_002', 0.3, null, rand(0.8, 1.3))) return; noise({ filter: 'bandpass', f0: rand(2500, 4500), q: 3, dur: 0.07, gain: 0.22 }); tone({ type: 'sawtooth', f0: rand(90, 130), dur: 0.07, gain: 0.12 }); },
     door(pos) { tone({ type: 'sawtooth', f0: 55, f1: 38, dur: 2.4, gain: 0.5, pos, att: 0.2 }); noise({ f0: 300, f1: 120, dur: 2.4, gain: 0.3, pos, att: 0.2 }); },
-    clang(pos) { tone({ type: 'square', f0: 310, f1: 180, dur: 0.5, gain: 0.5, pos }); tone({ type: 'triangle', f0: 1240, f1: 900, dur: 0.7, gain: 0.25, pos }); noise({ f0: 2500, f1: 300, dur: 0.25, gain: 0.5, pos }); },
+    clang(pos) { if (sample('impactMetal_002', 0.9, pos, rand(0.8, 1.1))) return; tone({ type: 'square', f0: 310, f1: 180, dur: 0.5, gain: 0.5, pos }); tone({ type: 'triangle', f0: 1240, f1: 900, dur: 0.7, gain: 0.25, pos }); noise({ f0: 2500, f1: 300, dur: 0.25, gain: 0.5, pos }); },
     switchOn() { tone({ type: 'square', f0: 180, dur: 0.08, gain: 0.2 }); tone({ f0: 440, f1: 880, dur: 0.5, gain: 0.2, delay: 0.1 }); },
     powerDown() { tone({ type: 'sawtooth', f0: 300, f1: 30, dur: 1.6, gain: 0.5, att: 0.02 }); noise({ f0: 2000, f1: 80, dur: 1.2, gain: 0.3 }); },
-    ability(ult) { tone({ type: 'triangle', f0: ult ? 220 : 440, f1: ult ? 880 : 660, dur: ult ? 0.5 : 0.18, gain: 0.22 }); if (ult) noise({ filter: 'bandpass', f0: 400, f1: 3000, dur: 0.5, gain: 0.2 }); },
+    ability(ult) { sample(ult ? 'lowFrequency_explosion_000' : 'forceField_001', ult ? 0.9 : 0.45, null, ult ? 1 : rand(0.9, 1.2)); tone({ type: 'triangle', f0: ult ? 220 : 440, f1: ult ? 880 : 660, dur: ult ? 0.5 : 0.18, gain: 0.22 }); if (ult) noise({ filter: 'bandpass', f0: 400, f1: 3000, dur: 0.5, gain: 0.2 }); },
     flame() { noise({ filter: 'bandpass', f0: rand(500, 900), q: 0.7, dur: 0.12, gain: 0.16 }); },
     sentry(pos) { noise({ filter: 'bandpass', f0: 2200, f1: 900, dur: 0.05, gain: 0.3, pos }); },
     thunder() { noise({ f0: 900, f1: 50, dur: 2.4, gain: 0.9, att: 0.03 }); tone({ f0: 70, f1: 28, dur: 1.8, gain: 0.6, delay: 0.1 }); },

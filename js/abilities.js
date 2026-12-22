@@ -115,6 +115,8 @@ const abilities = (() => {
 
   // One burst around a point: damage, a shove outward and a stun, with a ring of sparks.
   function pulse(x, z, r, dmg, stun, color, brittle) {
+    fx.sprite('light_02', x, 1.1, z, { size: r * 0.6, grow: r * 5, life: 0.3, add: true, color });
+    fx.sprite('magic_03', x, 1.1, z, { size: r * 0.5, grow: r * 2.5, life: 0.5, add: true, color, spin: 3 });
     around(x, z, r, e => {
       enemies.damage(e, dmg, { dx: e.pos.x - x, dz: e.pos.z - z, boom: true });
       if (!e.d.boss && stun) { e.stag = Math.max(e.stag, stun); if (brittle) e.frozen = Math.max(e.frozen || 0, stun); }
@@ -521,6 +523,12 @@ const abilities = (() => {
       if (z.t <= 0) { scene.remove(z.mesh); A.zones.splice(i, 1); continue; }
       z.mesh.scale.setScalar(z.r * (0.92 + Math.random() * 0.12));
       const col = z.kind === 'fire' ? (Math.random() < 0.5 ? 0xff7a1a : 0xffc03a) : z.kind === 'shock' ? 0x8ad4ff : 0xeaf6ff;
+      if (Math.random() < dt * 9) {   // flames, frost or sparks standing in the zone
+        const sx = z.x + rand(-z.r, z.r) * 0.7, sz = z.z + rand(-z.r, z.r) * 0.7;
+        if (z.kind === 'fire') fx.sprite(Math.random() < 0.5 ? 'flame_03' : 'fire_01', sx, 0.7, sz, { size: 1.3, grow: 0.8, life: 0.55, rise: 1.6, add: true, color: 0xffb060 });
+        else if (z.kind === 'shock') fx.sprite('spark_04', sx, 0.9, sz, { size: 1.5, life: 0.2, add: true, color: 0x9adcff });
+        else fx.sprite('star_06', sx, 0.6, sz, { size: 0.9, grow: 0.6, life: 0.5, rise: 0.5, add: true, color: 0xcfefff });
+      }
       fx.burst(z.x + rand(-z.r, z.r) * 0.7, 0.1, z.z + rand(-z.r, z.r) * 0.7, { n: 1, color: col, speed: 0.8, life: 0.55, size: z.kind === 'fire' ? 0.2 : 0.1, grav: -3.5 });
       if (z.tick > 0) continue;
       z.tick = 0.35;   // act in ticks, not every frame

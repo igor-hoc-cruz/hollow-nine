@@ -15,6 +15,7 @@
     rain: { amb: 0.7, sun: 0.45, fog: 1.9, torch: 1.4, bg: 0x4a545c, rain: 1, speed: 0.92, ring: [26, 48], fire: 0.5 },
     storm: { amb: 0.4, sun: 0.2, fog: 2.3, torch: 2.2, bg: 0x161b21, rain: 2, lightning: true, speed: 1.15, ring: [22, 42], fire: 0.5 },
   };
+  let ready = null;   // resolves once the model pack has loaded or failed
   let renderer, scene, camera, ambient, sun, last = 0, menuT = 0, choices = [], fpsN = 0, fpsT = 0;
   const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 };   // last pointer position, for free-mouse mode
 
@@ -742,6 +743,13 @@
     resetMods();
     G.stats = { score: 0, kills: 0, heads: 0, shots: 0, hits: 0, taken: 0, time: 0 };
     player.reset(); weapons.reset();
+    // The model pack loads in the background; the start button waits until it has loaded (or failed to).
+    const startBtn = $('btn-start'), startText = startBtn.textContent;
+    startBtn.disabled = true;
+    ready = assets.load((n, of) => { startBtn.textContent = `LOADING ${Math.round(n / of * 100)}%`; }).then(() => {
+      enemies.useModels(); weapons.useModels();
+      startBtn.disabled = false; startBtn.textContent = startText;
+    });
     bindInput();
     applySettings();
     setState('menu');
@@ -752,6 +760,7 @@
   // ---- test hook: drive the game without pointer lock or real time -------------------------------
 
   window.FPS = {
+    get ready() { return ready; },
     G, player, weapons, enemies, level, pickups, fx,
     get camera() { return camera; },
     start() { G.noLock = G.testing = true; startGame(); return this.info(); },

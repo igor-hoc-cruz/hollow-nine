@@ -34,8 +34,19 @@ const vehicle = (() => {
 
   // Every model faces +z.
   function build(kind) {
-    const g = new THREE.Group();
     let turret = null;
+    // With the model pack: a pickup for the truck and a heavy truck for the armoured car (the bike has no model).
+    const model = kind !== 'bike' && assets.clone(kind, kind === 'truck' ? 4.8 : 5.6);
+    if (model) {
+      if (kind === 'apc') {
+        turret = new THREE.Group();
+        part(turret, 0.7, 0.4, 0.7, GUNM, 0, 0, 0); part(turret, 0.12, 0.12, 1.2, DARK, 0, 0.05, 0.8);
+        turret.position.set(0, new THREE.Box3().setFromObject(model).max.y + 0.2, -0.6);
+        model.add(turret);
+      }
+      return { g: model, turret };
+    }
+    const g = new THREE.Group();
     if (kind === 'truck') {
       part(g, 2.1, 0.5, 4.6, BODY, 0, 0.75, 0);                 // chassis
       part(g, 2.0, 0.9, 1.5, BODY, 0, 1.45, 0.9);               // cab

@@ -50,11 +50,14 @@ const weapons = (() => {
     const b = (g, w, h, d, m, x, y, z, rx) => {
       const p = new THREE.Mesh(BOX, m);
       p.scale.set(w, h, d); p.position.set(x, y, z); if (rx) p.rotation.x = rx;
+      p.userData.hand = inHands;
       g.add(p);
       return p;
     };
+    let inHands = false;   // true while hands() is adding parts, so a model can later replace the gun but keep the hands
     // Right hand on the grip with the forearm running off the bottom right of the screen.
     const hands = (g, gz, fz) => {
+      inHands = true; g.userData.gz = gz;
       b(g, 0.07, 0.08, 0.09, glove, 0, -0.06, gz);
       for (let i = 0; i < 3; i++) b(g, 0.026, 0.022, 0.03, glove, 0.036, -0.035 - i * 0.026, gz - 0.03);   // fingers round the grip
       b(g, 0.03, 0.025, 0.05, glove, -0.04, -0.03, gz - 0.02);                                                // thumb
@@ -63,6 +66,7 @@ const weapons = (() => {
         b(g, 0.07, 0.07, 0.09, glove, 0, -0.05, fz);
         const a2 = b(g, 0.085, 0.085, 0.34, sleeve, -0.04, -0.2, fz + 0.1); a2.rotation.set(1.1, 0.35, 0);
       }
+      inHands = false;
     };
 
     let g = new THREE.Group();   // PILOT pistol
@@ -154,8 +158,27 @@ const weapons = (() => {
     const a = new THREE.Mesh(pg, fm), c = new THREE.Mesh(pg, fm), d = new THREE.Mesh(pg, fm);
     c.rotation.y = Math.PI / 2; d.rotation.x = Math.PI / 2;
     flash.add(a, c, d); flash.visible = false;
+    flash.userData.mat = fm;
     root.add(flash);
   }
+
+  // Lengths of the blaster models in the hand, in metres.
+  const LEN = { pistol: 0.24, smg: 0.32, shotgun: 0.46, rifle: 0.62, arc: 0.4, flamer: 0.46, minigun: 0.58, launcher: 0.64 };
+  // Once the model pack has loaded: each gun's boxes give way to a blaster model, the hands stay where they were.
+  W.useModels = () => {
+    for (const k of ORDER) {
+      const m = assets.clone(k, LEN[k]), g = models[k];
+      if (!m) continue;
+      const h = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).y;
+      for (const c of g.children) if (!c.userData.hand) c.visible = false;
+      m.position.set(0, 0.02 - h * 0.55, g.userData.gz - LEN[k] * 0.3);    // grip over the right hand
+      m.traverse(o => { if (o.isMesh) o.castShadow = false; });
+      g.add(m);
+      const mag = m.getObjectByName('magazine');
+      if (mag) g.userData.mag = mag;
+    }
+    if (assets.tex.muzzle_02) { flash.userData.mat.map = assets.tex.muzzle_02; flash.userData.mat.needsUpdate = true; }
+  };
 
   W.init = sc => {
     world = sc;
@@ -455,6 +478,8 @@ const weapons = (() => {
     fx.burst(x, y, z, { n: 36, color: 0xffa030, speed: 11, life: 0.6, size: 0.14, grav: 9 });
     fx.burst(x, y, z, { n: 14, color: 0x3a3632, speed: 4, life: 1.1, size: 0.28, grav: -1.5 });
     fx.flash('boom', [x, y + 0.4, z], 0xff8030, 700, 0.35);
+    fx.sprite('explosion00', x, y + 0.8, z, { size: R * 0.5, grow: R * 1.6, life: 0.45, add: true });
+    fx.sprite('blackSmoke12', x, y + 1.2, z, { size: R * 0.5, grow: R * 0.5, life: 1.6, rise: 1.6, opacity: 0.7 });
     fx.decal(x, 0, z, 0, 1, 0, 3.4, 0x050505);
     audio.explosion({ x, z });
     enemies.noise(x, z, 45);

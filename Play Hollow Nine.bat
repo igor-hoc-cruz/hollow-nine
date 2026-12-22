@@ -1,4 +1,9 @@
 @echo off
-rem Opens Hollow Nine in your default browser, where the mouse can be locked to the game.
-rem No server needed: the game runs straight from this folder.
-start "" "%~dp0index.html"
+rem Hollow Nine launcher: serves this folder on this PC only and opens the game in the default browser.
+rem The models and sounds only load from a web address, not from a file opened by double-click.
+rem Close this window when you finish playing: that stops the server.
+cd /d "%~dp0"
+where python >nul 2>nul || (echo Python was not found. Play online instead: https://igor-hoc-cruz.github.io/hollow-nine/ & pause & exit /b 1)
+start "" "http://127.0.0.1:5737/"
+echo Hollow Nine is running at http://127.0.0.1:5737/  (close this window to stop it)
+python -m http.server 5737 --bind 127.0.0.1 >nul 2>nul

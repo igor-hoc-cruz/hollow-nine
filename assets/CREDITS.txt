@@ -1,0 +1,7 @@
+Models, effect sprites and sounds in this folder are by Kenney (www.kenney.nl),
+released under Creative Commons Zero (CC0): http://creativecommons.org/publicdomain/zero/1.0/
+
+graveyard/  Graveyard Kit 5.0      blaster/  Blaster Kit 2.1
+car/        Car Kit                roads/    City Kit (Roads)
+fx/         Particle Pack, Smoke Particles
+sfx/        Sci-fi Sounds
