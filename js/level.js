@@ -562,7 +562,7 @@ const level = (() => {
     const crowns = pineG ? null : new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.7, 0), M.leaf, nT);
     const rocks = rockG ? new THREE.InstancedMesh(rockG, assets.mat('rocks'), nO) : new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.9, 0), M.rock, nO);
     for (const m of [trunks, crowns, rocks]) if (m) { m.castShadow = true; root.add(m); }
-    const street = L.theme === 'city' && assets.models.sedan;   // open city: crate stacks become wrecks, crates dumpsters
+    const street = L.theme === 'city' && assets.models.sports;   // open city: crate stacks become wrecks, crates street junk
 
     const stainAt = [];
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
@@ -592,8 +592,8 @@ const level = (() => {
       else if (ch === 'P') L.start = { x, z };
       else if (ch === 'k') { corpse(x, z); stainAt.push([x, z]); }
       else if (street && (ch === 'c' || ch === 'C')) {
-        // A wrecked car (with a cone or two beside it) or a dumpster; the collider stays the size of the tile.
-        const car = ch === 'C', m = assets.clone(car ? pick(['police', 'van', 'sedan', 'taxi']) : 'dumpster', car ? 3.4 : 1.9);
+        // A wrecked car (with a cone or two beside it) or street junk; the collider stays the size of the tile.
+        const car = ch === 'C', m = assets.clone(car ? pick(['truck', 'sports', 'lorry']) : pick(['barrier', 'tyres', 'plastic', 'trash']), car ? 3.8 : 1.8);
         m.position.set(x, 0, z); m.rotation.y = car ? rand(6.28) : Math.round(rand(4)) * Math.PI / 2;
         root.add(m);
         L.colliders.push({ lo: [x - 0.9, 0, z - 0.9], hi: [x + 0.9, car ? 1.5 : 1.2, z + 0.9] });

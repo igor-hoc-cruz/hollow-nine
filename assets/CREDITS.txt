@@ -1,7 +1,10 @@
-Models, effect sprites and sounds in this folder are by Kenney (www.kenney.nl),
-released under Creative Commons Zero (CC0): http://creativecommons.org/publicdomain/zero/1.0/
+Models, effect sprites and sounds in this folder are free assets released under
+Creative Commons Zero (CC0): http://creativecommons.org/publicdomain/zero/1.0/
 
-graveyard/  Graveyard Kit 5.0      blaster/  Blaster Kit 2.1
-car/        Car Kit                roads/    City Kit (Roads)
-fx/         Particle Pack, Smoke Particles
-sfx/        Sci-fi Sounds
+quaternius/  Zombie Apocalypse Kit (March 2024) by Quaternius, quaternius.com:
+             zombies, survivors, vehicles, pistol, SMG, shotgun, rifle, street props.
+             The files were converted to .glb and keep only the animations the game plays.
+graveyard/   Graveyard Kit 5.0 by Kenney, kenney.nl: pine and rocks
+blaster/     Blaster Kit 2.1 by Kenney: the four special weapons
+fx/          Particle Pack and Smoke Particles by Kenney
+sfx/         Sci-fi Sounds by Kenney

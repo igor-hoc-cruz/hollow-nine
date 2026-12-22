@@ -12,29 +12,29 @@ const enemies = (() => {
     spitter: { name: 'Spitter', hp: 70, speed: 3.2, r: 0.45, h: 1.5, headY: 1.38, headF: 0.15, headR: 0.32, score: 150, dmg: 14, stride: 1.4, skin: 0x6f7a4a },
     stalker: { name: 'Stalker', hp: 80, speed: 7.2, r: 0.4, h: 2.0, headY: 1.86, headF: 0, headR: 0.24, score: 200, dmg: 18, stride: 1.9, skin: 0x15121a },
     // Round 3, horde mode: slow, melee-only zombies in huge numbers, drawn with instancing (inst).
-    // set: which character model a kind wears once the models have loaded (0 zombie, 1 skeleton, 2 vampire)
+    // look: which zombie model a kind wears once the models have loaded (0 basic, 1 chubby, 2 one-armed)
     zombie: { name: 'Zombie', inst: true, hp: 30, speed: 1.9, r: 0.36, h: 1.85, headY: 1.72, headF: 0, headR: 0.25, score: 10, dmg: 7, scale: 1, wide: 1, skin: 0x7d8f6c },
     // Legless: drags itself along the floor, slower still, and easy to miss under the crowd.
     dragger: { name: 'Dragger', inst: true, crawl: true, hp: 22, speed: 1.1, r: 0.36, h: 0.6, headY: 0.42, headF: 0.8, headR: 0.25, score: 10, dmg: 7, scale: 1, wide: 1, skin: 0x7d8f6c },
-    bloater: { name: 'Bloater', inst: true, boom: true, hp: 70, speed: 1.4, r: 0.5, h: 2.05, headY: 1.92, headF: 0, headR: 0.27, score: 30, dmg: 12, scale: 1.12, wide: 1.6, skin: 0x8fb04a },
-    hulk: { name: 'Hulk', inst: true, hp: 600, speed: 1.7, r: 0.7, h: 3.1, headY: 2.92, headF: 0, headR: 0.42, score: 150, dmg: 26, scale: 1.7, wide: 1.25, armor: 0.8, skin: 0x6a6472 },
-    titan: { name: 'The Titan', inst: true, boss: true, stomp: true, hp: 9000, speed: 1.5, r: 1.2, h: 4.7, headY: 4.45, headF: 0, headR: 0.6, score: 3000, dmg: 40, scale: 2.6, wide: 1.3, armor: 0.8, skin: 0x5a4a4a },
+    bloater: { look: 1, name: 'Bloater', inst: true, boom: true, hp: 70, speed: 1.4, r: 0.5, h: 2.05, headY: 1.92, headF: 0, headR: 0.27, score: 30, dmg: 12, scale: 1.12, wide: 1.6, skin: 0x8fb04a },
+    hulk: { look: 1, name: 'Hulk', inst: true, hp: 600, speed: 1.7, r: 0.7, h: 3.1, headY: 2.92, headF: 0, headR: 0.42, score: 150, dmg: 26, scale: 1.7, wide: 1.25, armor: 0.8, skin: 0x6a6472 },
+    titan: { look: 2, name: 'The Titan', inst: true, boss: true, stomp: true, hp: 9000, speed: 1.5, r: 1.2, h: 4.7, headY: 4.45, headF: 0, headR: 0.6, score: 3000, dmg: 40, scale: 2.6, wide: 1.3, armor: 0.8, skin: 0x5a4a4a },
     // Round 5: more kinds of dead. Still slow, still melee only; each asks for a different answer.
-    shambler: { set: 2, name: 'Shambler', inst: true, hp: 75, speed: 1.3, r: 0.48, h: 1.9, headY: 1.75, headF: 0, headR: 0.27, score: 20, dmg: 10, scale: 1.04, wide: 1.5, skin: 0x8a8f6c },
-    lanky: { set: 1, name: 'Lanky', inst: true, hp: 40, speed: 2.1, r: 0.34, h: 2.3, headY: 2.15, headF: 0, headR: 0.25, score: 15, dmg: 9, scale: 1.25, wide: 0.85, reach: 0.5, skin: 0x9aa27c },
+    shambler: { look: 1, name: 'Shambler', inst: true, hp: 75, speed: 1.3, r: 0.48, h: 1.9, headY: 1.75, headF: 0, headR: 0.27, score: 20, dmg: 10, scale: 1.04, wide: 1.5, skin: 0x8a8f6c },
+    lanky: { look: 2, name: 'Lanky', inst: true, hp: 40, speed: 2.1, r: 0.34, h: 2.3, headY: 2.15, headF: 0, headR: 0.25, score: 15, dmg: 9, scale: 1.25, wide: 0.85, reach: 0.5, skin: 0x9aa27c },
     soldier: { name: 'Dead Soldier', inst: true, hp: 60, speed: 1.9, r: 0.38, h: 1.9, headY: 1.76, headF: 0, headR: 0.26, score: 20, dmg: 9, scale: 1.03, wide: 1.1, cloth: [0.2, 0.25, 0.14], skin: 0x7d8f6c },
     // Body armour shrugs off most of a bullet: aim for the head, or burn and blast it.
-    riot: { set: 2, name: 'Riot Zombie', inst: true, hp: 80, speed: 1.7, r: 0.4, h: 1.9, headY: 1.76, headF: 0, headR: 0.27, score: 35, dmg: 10, scale: 1.03, wide: 1.2, armor: 0.3, cloth: [0.07, 0.09, 0.17], headCol: 0x1a2236, skin: 0x7d8f6c },
+    riot: { name: 'Riot Zombie', inst: true, hp: 80, speed: 1.7, r: 0.4, h: 1.9, headY: 1.76, headF: 0, headR: 0.27, score: 35, dmg: 10, scale: 1.03, wide: 1.2, armor: 0.3, cloth: [0.07, 0.09, 0.17], headCol: 0x1a2236, skin: 0x7d8f6c },
     // On fire: its touch burns badly and it leaves flames where it falls.
-    burner: { set: 1, name: 'Burning One', inst: true, burn: true, hp: 35, speed: 2.0, r: 0.36, h: 1.85, headY: 1.72, headF: 0, headR: 0.25, score: 25, dmg: 15, scale: 1, wide: 1, cloth: [1.5, 0.55, 0.08], skin: 0xff9a3a },
+    burner: { name: 'Burning One', inst: true, burn: true, hp: 35, speed: 2.0, r: 0.36, h: 1.85, headY: 1.72, headF: 0, headR: 0.25, score: 25, dmg: 15, scale: 1, wide: 1, cloth: [1.5, 0.55, 0.08], skin: 0xff9a3a },
     // Drips a trail of acid that burns anyone who walks through it.
-    leaker: { name: 'Leaker', inst: true, leak: true, hp: 55, speed: 1.5, r: 0.42, h: 1.9, headY: 1.76, headF: 0, headR: 0.26, score: 30, dmg: 9, scale: 1.05, wide: 1.3, cloth: [0.22, 0.5, 0.12], skin: 0x8ad04a },
+    leaker: { look: 2, name: 'Leaker', inst: true, leak: true, hp: 55, speed: 1.5, r: 0.42, h: 1.9, headY: 1.76, headF: 0, headR: 0.26, score: 30, dmg: 9, scale: 1.05, wide: 1.3, cloth: [0.22, 0.5, 0.12], skin: 0x8ad04a },
     // Its scream raises more dead around it and whips the ones nearby into a frenzy: kill it first.
-    screamer: { set: 1, name: 'Screamer', inst: true, scream: true, hp: 45, speed: 1.6, r: 0.34, h: 1.95, headY: 1.82, headF: 0, headR: 0.25, score: 60, dmg: 8, scale: 1.08, wide: 0.8, cloth: [0.55, 0.55, 0.55], headCol: 0xaa1c1c, skin: 0xd8d8d0 },
+    screamer: { name: 'Screamer', inst: true, scream: true, hp: 45, speed: 1.6, r: 0.34, h: 1.95, headY: 1.82, headF: 0, headR: 0.25, score: 60, dmg: 8, scale: 1.08, wide: 0.8, cloth: [0.55, 0.55, 0.55], headCol: 0xaa1c1c, skin: 0xd8d8d0 },
     // Bosses, one every second horde wave, each with its own trick.
-    butcher: { name: 'The Butcher', inst: true, boss: true, lunge: 3, hp: 3000, speed: 1.6, r: 0.9, h: 3.3, headY: 3.12, headF: 0, headR: 0.45, score: 1500, dmg: 34, scale: 1.82, wide: 1.5, armor: 0.8, cloth: [0.5, 0.08, 0.08], skin: 0x8a7a6a },
-    hive: { name: 'The Hive', inst: true, boss: true, brood: true, boom: 9, hp: 3500, speed: 1.2, r: 1.1, h: 3.6, headY: 3.4, headF: 0, headR: 0.45, score: 1800, dmg: 28, scale: 2.0, wide: 1.9, armor: 0.85, cloth: [0.3, 0.45, 0.12], skin: 0x9ab04a },
-    shepherd: { set: 2, name: 'The Shepherd', inst: true, boss: true, aura: true, hp: 2800, speed: 1.5, r: 0.8, h: 3.4, headY: 3.2, headF: 0, headR: 0.42, score: 2000, dmg: 26, scale: 1.9, wide: 1, armor: 0.8, cloth: [0.12, 0.1, 0.16], headCol: 0xd8d8d0, skin: 0xb0b0b8 },
+    butcher: { look: 1, name: 'The Butcher', inst: true, boss: true, lunge: 3, hp: 3000, speed: 1.6, r: 0.9, h: 3.3, headY: 3.12, headF: 0, headR: 0.45, score: 1500, dmg: 34, scale: 1.82, wide: 1.5, armor: 0.8, cloth: [0.5, 0.08, 0.08], skin: 0x8a7a6a },
+    hive: { look: 1, name: 'The Hive', inst: true, boss: true, brood: true, boom: 9, hp: 3500, speed: 1.2, r: 1.1, h: 3.6, headY: 3.4, headF: 0, headR: 0.45, score: 1800, dmg: 28, scale: 2.0, wide: 1.9, armor: 0.85, cloth: [0.3, 0.45, 0.12], skin: 0x9ab04a },
+    shepherd: { look: 2, name: 'The Shepherd', inst: true, boss: true, aura: true, hp: 2800, speed: 1.5, r: 0.8, h: 3.4, headY: 3.2, headF: 0, headR: 0.42, score: 2000, dmg: 26, scale: 1.9, wide: 1, armor: 0.8, cloth: [0.12, 0.1, 0.16], headCol: 0xd8d8d0, skin: 0xb0b0b8 },
     matron: { name: 'The Brood Mother', hp: 1000, speed: 3.8, r: 0.95, h: 1.7, headY: 1.25, headF: 1.3, headR: 0.5, score: 1200, dmg: 22, stride: 1.2, armor: 0.75, boss: true, scale: 2.1, skin: 0x7a5a5a },
   };
   const ICHOR = 0x3f7a2a;
@@ -53,9 +53,10 @@ const enemies = (() => {
   const E = { list: [], shots: [], pools: [], dying: [], booms: [], TYPES };
   const ZMAX = 1500;                 // instance capacity: living zombies plus falling bodies
   const zNext = new Int32Array(ZMAX);
-  // zSets: one set of six instanced meshes (torso, head, two arms, two legs) per look. Without models there is
-  // a single set of boxes; with them, one set per character model. zN counts the instances drawn in each set.
-  let zSets = [], zN = [0], modelled = false;
+  // Without the model pack every zombie is six instanced boxes (zSets[0]: torso, head, two arms, two legs; zN
+  // counts the instances). With it, `looks` holds the baked poses of each zombie model: see E.useModels.
+  let zSets = [], zN = [0], looks = null;
+  const CAP = 700;                   // instances per baked pose
   let zHead = null, nextCell = null, nextB = null, flowB = null, flowBT = 0, mask = null, maskT = 0;
   E.goalB = null;   // a second target for part of the horde (the generator event): { x, z, r, hit(dmg) }
 
@@ -168,30 +169,78 @@ const enemies = (() => {
     });
   }
 
-  // Once the character models have loaded, the boxes give way to their body parts. Each part is squeezed into
-  // the unit cube, so the code that placed, sized, swung and tore off a box does the same to the real part.
-  E.useModels = () => {
-    const sets = [];
-    for (const name of ['zombie', 'skeleton', 'vampire']) {
-      const parts = ['torso', 'head', 'arm-left', 'arm-right', 'leg-left', 'leg-right'].map(p => assets.geo(name, p));
-      if (parts.some(p => !p)) return;   // a model is missing: stay with the boxes
-      for (const i of [2, 3]) {          // the arms stick out sideways in the files; hang them down like the old boxes
-        const g = parts[i]; g.computeBoundingBox();
-        const b = g.boundingBox, right = b.max.x + b.min.x > 0;
-        if (b.max.x - b.min.x > b.max.y - b.min.y) g.rotateZ(right ? -Math.PI / 2 : Math.PI / 2);
-      }
-      sets.push(zSet(parts.map(assets.unit), assets.mat(name)));
+  // The zombie models are skinned, which cannot be instanced as it is. So a few poses of each walk cycle are baked
+  // into plain geometry, and every zombie is drawn as an instance of the pose its stride is in: a handful of draw
+  // calls for the whole horde. norm: reuse another bake's size and footing (the crawl lies where the walk stands).
+  function bake(name, clipName, nFrames, norm) {
+    const g = assets.models[name], clip = g && THREE.AnimationClip.findByName(g.animations, clipName);
+    if (!clip) return null;
+    const skinned = [], v = new THREE.Vector3(), uv = [], index = [];
+    g.scene.traverse(o => { if (o.isSkinnedMesh) skinned.push(o); });
+    let base = 0;
+    for (const m of skinned) {   // one index and uv list for all the model's meshes; they share one texture sheet
+      const a = m.geometry.attributes, ix = m.geometry.index;
+      for (let i = 0; i < a.uv.count; i++) uv.push(a.uv.getX(i), a.uv.getY(i));
+      for (let i = 0; i < ix.count; i++) index.push(base + ix.getX(i));
+      base += a.position.count;
     }
-    for (const m of zSets[0]) { scene.remove(m); m.dispose(); }
-    zSets = sets; zN = sets.map(() => 0); modelled = true;
+    const mixer = new THREE.AnimationMixer(g.scene), action = mixer.clipAction(clip), mat = new THREE.MeshLambertMaterial({ map: skinned[0].material.map });
+    action.play();
+    const look = { frames: [], n: new Int32Array(nFrames), norm };
+    for (let f = 0; f < nFrames; f++) {
+      mixer.setTime(clip.duration * f / nFrames);
+      g.scene.updateMatrixWorld(true);
+      const pos = [];
+      for (const m of skinned) for (let i = 0; i < m.geometry.attributes.position.count; i++) { m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld); pos.push(v.x, v.y, v.z); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(index);
+      if (!look.norm) {   // first pose of the walk: feet on the ground at the origin, one unit tall
+        geo.computeBoundingBox();
+        const bb = geo.boundingBox;
+        look.norm = { x: -(bb.min.x + bb.max.x) / 2, y: -bb.min.y, z: -(bb.min.z + bb.max.z) / 2, k: 1 / (bb.max.y - bb.min.y) };
+      }
+      geo.translate(look.norm.x, look.norm.y, look.norm.z).scale(look.norm.k, look.norm.k, look.norm.k);
+      geo.computeVertexNormals();
+      const mesh = new THREE.InstancedMesh(geo, mat, CAP);
+      mesh.frustumCulled = false; mesh.count = 0;
+      mesh.setColorAt(0, new THREE.Color(0xffffff));
+      scene.add(mesh); look.frames.push(mesh);
+    }
+    mixer.stopAllAction(); mixer.uncacheRoot(g.scene);
+    return look;
+  }
+
+  // Called once the model pack has loaded. Looks: 0 basic, 1 chubby, 2 one-armed, 3 basic crawling.
+  E.useModels = () => {
+    const basic = bake('zBasic', 'Walk', 8), chubby = bake('zChubby', 'Walk', 8), arm = bake('zArm', 'Walk', 8);
+    if (!basic || !chubby || !arm) return;   // a model is missing: stay with the boxes
+    looks = [basic, chubby, arm, bake('zBasic', 'Crawl', 8, basic.norm) || basic];
+    for (const m of zSets[0]) m.count = 0;
   };
+
+  function drawBaked(e, tilt, sink) {
+    const L = looks[e.d.crawl ? 3 : e.d.look || 0], N = L.frames.length;
+    const f = Math.floor((e.walk / 6.2832 % 1 + 1) % 1 * N), k = L.n[f];
+    if (k >= CAP) return;
+    L.n[f]++;
+    const M = L.frames[f], h = 1.85 * e.s, w = 1 + (e.d.wide - 1) * 0.5;
+    if (!tilt) tilt = e.hitT > 0 ? -e.hitT * 1.2 : 0;   // a hit rocks the whole body back
+    box(M.instanceMatrix.array, k, e.pos.x, e.pos.y - sink, e.pos.z, Math.cos(e.yaw), Math.sin(e.yaw), 0, 0, 0, Math.cos(tilt), Math.sin(tilt), 0, 0, 0, h * w, h, h);
+    // The model keeps its own colours; each kind tints it half way to its skin colour, and a hit flashes it.
+    const sk = e.d.skin, fl = e.flash > 0 ? 2.2 : 1, ice = e.frozen > 0 ? 0.5 : 0;
+    const r = sk >> 16 & 255, g = sk >> 8 & 255, b = sk & 255, mx = Math.max(r, g, b, 1), a = M.instanceColor.array, o = k * 3;
+    a[o] = (0.5 + 0.5 * r / mx - ice * 0.3) * fl; a[o + 1] = (0.5 + 0.5 * g / mx) * fl; a[o + 2] = (0.5 + 0.5 * b / mx + ice) * fl;
+  }
 
   E.reset = () => {
     for (const e of E.list) if (!e.inst) { scene.remove(e.g); e.skin.dispose(); }   // zombies have no model of their own
     for (const s of E.shots) scene.remove(s.mesh);
     E.list.length = E.shots.length = E.pools.length = E.dying.length = E.booms.length = 0;
     flow = null; ring.visible = false;
-    for (const st of zSets) for (const m of st) m.count = 0;
+    for (const m of zSets[0]) m.count = 0;
+    if (looks) for (const L of looks) for (const m of L.frames) m.count = 0;
   };
 
   // A vent the player can walk to (sealed wings do not count): far away, preferably out of sight.
@@ -803,11 +852,11 @@ const enemies = (() => {
   }
 
   function drawZombie(e, tilt, sink) {
-    const st = modelled ? e.d.set || 0 : 0, M = zSets[st], k = zN[st];
+    if (looks) return drawBaked(e, tilt, sink);
+    const M = zSets[0], k = zN[0];
     if (k >= ZMAX) return;
-    zN[st]++;
-    // The models have bigger heads than the old boxes; their arms hang along their own length.
-    const hw = modelled ? 0.46 : 0.28, hh = modelled ? 0.44 : 0.3, hy = modelled ? 1.77 : 1.72, lw = modelled ? 0.24 : 0.17, ld = modelled ? 0.26 : 0.19;
+    zN[0]++;
+    const hw = 0.28, hh = 0.3, hy = 1.72, lw = 0.17, ld = 0.19;   // head and leg sizes
     const s = e.s, w = e.d.wide, c = Math.cos(e.yaw), sn = Math.sin(e.yaw), x = e.pos.x, y = e.pos.y - sink, z = e.pos.z;
     const f = e.flash > 0 ? 2.2 : 1, sk = e.d.skin, cl = e.cloth, ice = e.frozen > 0 ? 0.45 : 0;
     const sr = (sk >> 16 & 255) / 255 * f, sg = (sk >> 8 & 255) / 255 * f + ice * 0.5, sb = (sk & 255) / 255 * f + ice;
@@ -820,8 +869,7 @@ const enemies = (() => {
       box(M[1].instanceMatrix.array, k, x, yy, z, c, sn, 0, 0, pz0, ca, sa, 0, hy * s, 0, hw * s * hs, hh * s * hs, hw * s * hs);
       for (let i = 0; i < 2; i++) {
         const sd = i ? -1 : 1, on = i ? a2 : a1;
-        if (modelled) box(M[2 + i].instanceMatrix.array, k, x, yy, z, c, sn, 0, 0, pz0, ca, sa, sd * 0.33 * s * w, (e.d.crawl ? 1.75 + reach * sd : 1.15) * s, 0.04 * s, 0.14 * s * on, 0.6 * s * on, 0.14 * s * on);
-        else box(M[2 + i].instanceMatrix.array, k, x, yy, z, c, sn, 0, 0, pz0, ca, sa, sd * 0.31 * s * w, (1.3 + reach * sd) * s, 0.2 * s, 0.12 * s * on, 0.12 * s * on, 0.6 * s * on);
+        box(M[2 + i].instanceMatrix.array, k, x, yy, z, c, sn, 0, 0, pz0, ca, sa, sd * 0.31 * s * w, (1.3 + reach * sd) * s, 0.2 * s, 0.12 * s * on, 0.12 * s * on, 0.6 * s * on);
         box(M[4 + i].instanceMatrix.array, k, x, yy, z, c, sn, 0, 0, pz0, ca, sa, sd * 0.13 * s, 0.42 * s, 0, lw * s * lg, 0.85 * s * lg, ld * s * lg);
       }
     } else {
@@ -830,21 +878,11 @@ const enemies = (() => {
       box(M[1].instanceMatrix.array, k, x, y, z, c, sn, 0, hy * s, (0.02 + lean * 0.5) * s, Math.cos(lean * 1.5), Math.sin(lean * 1.5), 0, 0, 0, hw * s * hs, hh * s * hs, hw * s * hs);
       for (let i = 0; i < 2; i++) {
         const sd = i ? -1 : 1, la = sw * sd, on = i ? a2 : a1;
-        const aw = modelled ? 0.15 : 0.12;
-        box(M[2 + i].instanceMatrix.array, k, x, y, z, c, sn, sd * (modelled ? 0.34 : 0.31) * s * w, 1.45 * s, lean * 0.3 * s, Math.cos(reach), Math.sin(reach), 0, -0.31 * s, 0, aw * s * on, 0.62 * s * on, aw * s * on);
+        box(M[2 + i].instanceMatrix.array, k, x, y, z, c, sn, sd * 0.31 * s * w, 1.45 * s, lean * 0.3 * s, Math.cos(reach), Math.sin(reach), 0, -0.31 * s, 0, 0.12 * s * on, 0.62 * s * on, 0.12 * s * on);
         box(M[4 + i].instanceMatrix.array, k, x, y, z, c, sn, sd * 0.13 * s, 0.85 * s, 0, Math.cos(la), Math.sin(la), 0, -0.425 * s, 0, lw * s, 0.85 * s, ld * s);
       }
     }
     const o = k * 3;
-    if (modelled) {
-      // The models carry their own colours: each kind only tints them, half way to its cloth or skin colour.
-      const cm = 0.5 * f / Math.max(cl[0], cl[1], cl[2], 0.01), smx = 0.5 * f / Math.max(sr, sg, sb, 0.01) * f;
-      for (let i = 0; i < 6; i++) {
-        const a = M[i].instanceColor.array, body = i === 0 || i > 3;
-        a[o] = 0.5 * f + (body ? cl[0] * cm : sr * smx); a[o + 1] = 0.5 * f + (body ? cl[1] * cm : sg * smx); a[o + 2] = 0.5 * f + (body ? cl[2] * cm : sb * smx);
-      }
-      return;
-    }
     let a = M[0].instanceColor.array; a[o] = cl[0] * f; a[o + 1] = cl[1] * f; a[o + 2] = cl[2] * f;
     for (let i = 1; i < 4; i++) { a = M[i].instanceColor.array; a[o] = sr; a[o + 1] = sg; a[o + 2] = sb; }
     const hc = e.d.headCol;   // helmets and the like
@@ -1022,7 +1060,8 @@ const enemies = (() => {
     }
 
     // Draw: the living, then bodies still falling or sinking.
-    zN.fill(0);
+    zN[0] = 0;
+    if (looks) for (const L of looks) L.n.fill(0);
     for (let i = 0; i < list.length; i++) { const e = list[i]; if (!e.dead) drawZombie(e, 0, e.rise * e.d.h); }
     for (let i = E.dying.length - 1; i >= 0; i--) {
       const d = E.dying[i];
@@ -1031,7 +1070,8 @@ const enemies = (() => {
       d.e.flash = 0;
       drawZombie(d.e, -Math.min(1, d.t / 0.35) * 1.5 - 0.001, Math.max(0, d.t - 1.2) * 0.5 - Math.min(1, d.t / 0.35) * 0.15);
     }
-    zSets.forEach((st, i) => { for (const m of st) { m.count = zN[i]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } });
+    for (const m of zSets[0]) { m.count = zN[0]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+    if (looks) for (const L of looks) L.frames.forEach((m, f) => { m.count = L.n[f]; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; });
   }
 
   // ---- frame update --------------------------------------------------------------------

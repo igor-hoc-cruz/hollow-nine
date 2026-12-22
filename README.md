@@ -36,7 +36,7 @@ challenge adds two modifiers for double credits.
   aside. Jump out of it to keep the speed.
 
 Plain HTML and JavaScript, no build step. Three.js r159 is the only library (`vendor/`, loaded locally).
-Models, effect sprites and a few sounds are by Kenney (CC0, see `assets/CREDITS.txt`); the rest of the sound is
+Models, effect sprites and a few sounds are by Quaternius and Kenney (CC0, see `assets/CREDITS.txt`); the rest of the sound is
 synthesised and the level textures are drawn on canvases at start-up. If the asset files cannot load, the game
 falls back to its built-in box shapes.
 

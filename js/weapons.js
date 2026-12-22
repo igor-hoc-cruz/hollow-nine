@@ -163,14 +163,16 @@ const weapons = (() => {
   }
 
   // Lengths of the blaster models in the hand, in metres.
-  const LEN = { pistol: 0.24, smg: 0.32, shotgun: 0.46, rifle: 0.62, arc: 0.4, flamer: 0.46, minigun: 0.58, launcher: 0.64 };
-  // Once the model pack has loaded: each gun's boxes give way to a blaster model, the hands stay where they were.
+  const LEN = { pistol: 0.24, smg: 0.4, shotgun: 0.62, rifle: 0.7, arc: 0.4, flamer: 0.46, minigun: 0.58, launcher: 0.64 };
+  const TURNED = new Set(['pistol', 'smg', 'shotgun', 'rifle']);
+  // Once the model pack has loaded: each gun's boxes give way to a model, the hands stay where they were.
   W.useModels = () => {
     for (const k of ORDER) {
       const m = assets.clone(k, LEN[k]), g = models[k];
       if (!m) continue;
       const h = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).y;
       for (const c of g.children) if (!c.userData.hand) c.visible = false;
+      if (TURNED.has(k)) m.rotation.y = Math.PI;                           // these files point the barrel at the viewer
       m.position.set(0, 0.02 - h * 0.55, g.userData.gz - LEN[k] * 0.3);    // grip over the right hand
       m.traverse(o => { if (o.isMesh) o.castShadow = false; });
       g.add(m);

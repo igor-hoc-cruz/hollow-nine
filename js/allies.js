@@ -9,12 +9,31 @@ const allies = (() => {
   const JACKETS = [0x2f6aa8, 0xb8862a, 0x8a3f8f], SKIN = mat(0xc49a7c), LEGS = mat(0x2a2f38), GUN = mat(0x15171a);
 
   function build(i) {
-    const model = assets.clone('keeper', 1.8);
-    if (model) {   // the character model with its own walk, idle and shooting animations
-      const mixer = new THREE.AnimationMixer(model), acts = {};
-      for (const n of ['idle', 'walk', 'holding-both-shoot']) { const c = THREE.AnimationClip.findByName(model.userData.clips, n); if (c) acts[n] = mixer.clipAction(c); }
-      Object.assign(model.userData, { mixer, acts, now: null });
-      return model;
+    // With the model pack: one of three animated characters. They are skinned, so each survivor takes a whole
+    // model for itself (slot i) instead of a copy.
+    const src = assets.models['surv' + i];
+    if (src) {
+      if (!src.rig) {
+        const model = new THREE.Group(), mixer = new THREE.AnimationMixer(src.scene), acts = {}, v = new THREE.Vector3();
+        // Height is measured on the posed skin (the raw mesh is in other units), then scaled to 1.8 m.
+        let lo = Infinity, hi = -Infinity;
+        src.scene.updateMatrixWorld(true);
+        src.scene.traverse(o => {
+          if (!o.isMesh) return;
+          o.castShadow = true; o.frustumCulled = false;
+          if (o.isSkinnedMesh) for (let k = 0; k < o.geometry.attributes.position.count; k += 5) { o.getVertexPosition(k, v).applyMatrix4(o.matrixWorld); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y); }
+          else if (o.parent.name === 'Middle1L' && o.name !== 'Pistol') o.visible = false;   // knives, bats and guitars: survivors shoot
+        });
+        src.scene.scale.multiplyScalar(1.8 / (hi - lo));
+        // Everyone carries the pistol that one of the characters comes with.
+        const hand = src.scene.getObjectByName('Middle1L'), gun = assets.models.surv2 && assets.models.surv2.scene.getObjectByName('Pistol');
+        if (hand && gun && !hand.getObjectByName('Pistol')) hand.add(gun.clone());
+        model.add(src.scene);
+        for (const [k, n] of [['idle', 'Idle_Gun'], ['walk', 'Run_Gun'], ['shoot', 'Idle_Gun']]) { const c = THREE.AnimationClip.findByName(src.animations, n); if (c) acts[k] = mixer.clipAction(c); }
+        Object.assign(model.userData, { mixer, acts, now: null });
+        src.rig = model;
+      }
+      return src.rig;
     }
     const g = new THREE.Group(), jacket = mat(JACKETS[i % JACKETS.length]);
     const part = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(BOX, m); b.scale.set(w, h, d); b.position.set(x, y, z); b.castShadow = true; g.add(b); };
@@ -30,9 +49,9 @@ const allies = (() => {
 
   S.add = (x, z) => {
     if (S.list.length >= S.MAX) return false;
-    const mesh = build(S.list.length);
+    const slot = [0, 1, 2].find(i => !S.list.some(a => a.slot === i)), mesh = build(slot);
     scene.add(mesh);
-    S.list.push({ pos: { x, y: 0, z }, yaw: 0, hp: 120, max: 120, cool: rand(0.3), side: S.list.length - 1, mesh, shotT: 0 });
+    S.list.push({ pos: { x, y: 0, z }, yaw: 0, hp: 120, max: 120, cool: rand(0.3), side: slot - 1, slot, mesh, shotT: 0 });
     return true;
   };
 
@@ -83,7 +102,7 @@ const allies = (() => {
       const u = a.mesh.userData;
       if (u.mixer) {   // pick the animation that fits what the survivor is doing
         a.shotT -= dt;
-        const want = a.shotT > 0 ? 'holding-both-shoot' : d > 1.2 ? 'walk' : 'idle';
+        const want = a.shotT > 0 ? 'shoot' : d > 1.2 ? 'walk' : 'idle';
         if (u.now !== want && u.acts[want]) { if (u.acts[u.now]) u.acts[u.now].stop(); u.acts[want].play(); u.now = want; }
         u.mixer.update(dt);
       }

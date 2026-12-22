@@ -1,16 +1,18 @@
 'use strict';
-// Kenney's models, effect sprites and sounds (assets/, CC0: see assets/CREDITS.txt).
+// Models, effect sprites and sounds by Quaternius and Kenney (assets/, CC0: see assets/CREDITS.txt).
 // Everything here is optional. Whatever fails to load, or all of it when the page is opened as a plain file,
 // leaves the game on its built-in shapes and synthesised sounds: callers ask, get null, and fall back.
 
 const assets = (() => {
   const MODELS = {
-    zombie: 'graveyard/character-zombie', skeleton: 'graveyard/character-skeleton', vampire: 'graveyard/character-vampire',
-    keeper: 'graveyard/character-keeper', pine: 'graveyard/pine', rocks: 'graveyard/rocks',
-    pistol: 'blaster/blaster-a', smg: 'blaster/blaster-m', shotgun: 'blaster/blaster-h', rifle: 'blaster/blaster-e',
+    zBasic: 'quaternius/Zombie_Basic', zChubby: 'quaternius/Zombie_Chubby', zArm: 'quaternius/Zombie_Arm',
+    surv0: 'quaternius/Survivor_Matt', surv1: 'quaternius/Survivor_Lis', surv2: 'quaternius/Survivor_Sam',
+    pine: 'graveyard/pine', rocks: 'graveyard/rocks',
+    pistol: 'quaternius/Pistol', smg: 'quaternius/SMG', shotgun: 'quaternius/Shotgun', rifle: 'quaternius/Rifle',
     arc: 'blaster/blaster-o', flamer: 'blaster/blaster-b', minigun: 'blaster/blaster-p', launcher: 'blaster/blaster-r',
-    truck: 'car/truck', apc: 'car/garbage-truck', police: 'car/police', van: 'car/van', sedan: 'car/sedan', taxi: 'car/taxi',
-    cone: 'roads/construction-cone', dumpster: 'roads/dumpster',
+    truck: 'quaternius/Vehicle_Pickup', apc: 'quaternius/Vehicle_Truck_Armored', sports: 'quaternius/Vehicle_Sports', lorry: 'quaternius/Vehicle_Truck',
+    cone: 'quaternius/TrafficCone_1', barrier: 'quaternius/TrafficBarrier_1', tyres: 'quaternius/Wheels_Stack',
+    plastic: 'quaternius/PlasticBarrier', trash: 'quaternius/TrashBag_1',
   };
   const SPRITES = ['fire_01', 'flame_03', 'spark_04', 'magic_03', 'muzzle_02', 'star_06', 'light_02', 'explosion00', 'blackSmoke12'];
   const SOUNDS = ['explosionCrunch_000', 'explosionCrunch_002', 'lowFrequency_explosion_000', 'forceField_001', 'laserSmall_002', 'impactMetal_002'];
