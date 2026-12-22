@@ -6,7 +6,7 @@ const G = {
   time: 0,
   noLock: false,          // test mode: play without pointer lock
   god: false,             // test mode: ignore damage
-  settings: { sens: 1, volume: 0.7, quality: 'medium', fov: 70, difficulty: 'normal', map: 'depot', agent: 'surge', rules: 'standard', music: 0.6, loadout: {}, weather: 'clear', fullscreen: true, daily: false, showFps: false },
+  settings: { sens: 1, volume: 0.7, quality: 'medium', fov: 70, difficulty: 'normal', map: 'depot', op: 'pyro', subs: {}, rules: 'endless', music: 0.6, weather: 'clear', fullscreen: true, daily: false, showFps: false },
   // Difficulty multipliers: enemy health, damage taken, bonus to enemy aim, enemies per wave.
   DIFFS: {
     easy: { hp: 0.8, dmg: 0.6, acc: -0.14, count: 0.75 },
@@ -29,7 +29,7 @@ const G = {
 G.diff = G.DIFFS.normal;
 
 function resetMods() {
-  G.mods = { dmg: 1, mag: 1, reload: 1, speed: 1, spread: 1, loot: 1, melee: 1 };
+  G.mods = { dmg: 1, mag: 1, reload: 1, speed: 1, spread: 1, loot: 1, melee: 1, cash: 1, ammo: 1 };
 }
 
 const rand = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));

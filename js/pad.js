@@ -11,9 +11,9 @@ const pad = (() => {
   const click = id => { const b = document.getElementById(id); if (b && !b.disabled && b.offsetParent) b.click(); };
 
   // ---- controller (standard layout: Xbox, PlayStation and the like) -------------------------------------------
-  // Buttons that act once when pressed: [button, key]. X reload, Y use, LB ability Q, RB grenade, Back light,
-  // right stick melee, d-pad up ultimate, d-pad down mine.
-  const TAPS = [[2, 'KeyR'], [3, 'KeyE'], [4, 'KeyQ'], [5, 'KeyG'], [8, 'KeyF'], [11, 'KeyV'], [12, 'KeyX'], [13, 'KeyT']];
+  // Buttons that act once when pressed: [button, key]. X reload, Y use, LB skill 1, RB skill 2, Back skill tree,
+  // right stick shove, d-pad up ultimate, d-pad down skill 3.
+  const TAPS = [[2, 'KeyR'], [3, 'KeyE'], [4, 'Digit1'], [5, 'Digit2'], [8, 'KeyL'], [11, 'KeyV'], [12, 'Digit4'], [13, 'Digit3']];
   let was = [];
 
   function gamepad(dt) {
@@ -46,7 +46,7 @@ const pad = (() => {
       }
     } else {
       for (const code in held) hold(code, false);
-      if (G.state === 'upgrade') { if (hit(2)) tap('Digit1'); if (hit(0)) tap('Digit2'); if (hit(1)) tap('Digit3'); }   // X, A, B: the three cards
+      if ((G.state === 'trader' || G.state === 'tree') && (hit(1) || hit(9))) tap('Escape');   // B or Start closes a screen
       else if (hit(0) || hit(9)) click({ menu: 'btn-start', paused: 'btn-resume', dead: 'btn-retry', won: 'btn-again' }[G.state]);
     }
     was = gp.buttons.map(x => x.pressed);
@@ -54,7 +54,7 @@ const pad = (() => {
 
   // ---- touch: a stick under the left thumb, drag anywhere else to look, and round buttons --------------------
   // [label, action]: a key code (held while the finger is down), or fire, or next weapon.
-  const BTNS = [['FIRE', 'fire'], ['JUMP', 'Space'], ['SLIDE', 'KeyC'], ['RELOAD', 'KeyR'], ['USE', 'KeyE'], ['Q', 'KeyQ'], ['ULT', 'KeyX'], ['GUN', 'next'], ['II', 'KeyP']];
+  const BTNS = [['FIRE', 'fire'], ['JUMP', 'Space'], ['SLIDE', 'KeyC'], ['RELOAD', 'KeyR'], ['USE', 'KeyE'], ['1', 'Digit1'], ['2', 'Digit2'], ['3', 'Digit3'], ['ULT', 'Digit4'], ['TREE', 'KeyL'], ['GUN', 'next'], ['II', 'KeyP']];
 
   function touchUI() {
     if (P.el) return;

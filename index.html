@@ -5,12 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Hollow Nine</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20261223c">
+  <link rel="stylesheet" href="style.css?v=20261224c">
 </head>
 <body>
   <canvas id="view"></canvas>
 
   <!-- In-game HUD -->
+  <!-- Film grain and dark corners over the whole view (the grain is drawn at start-up) -->
+  <div id="grain"></div>
+  <div id="vignette"></div>
   <div id="hud" hidden>
     <div id="vignette"></div>
     <div id="blood"></div>
@@ -21,6 +24,7 @@
 
     <div id="topleft">
       <div id="wave">STAND BY</div>
+      <div id="money"></div>
       <div id="left"></div>
       <div id="status">UNDETECTED</div>
       <div id="objective"></div>
@@ -36,10 +40,12 @@
     <div id="banner"><b id="banner-main"></b><span id="banner-sub"></span></div>
     <div id="hint"></div>
     <div id="fps"></div>
+    <div id="xpbar"><span id="xp-n"></span><div><i id="xp-fill"></i></div></div>
     <div id="abil">
-      <div id="ab-q"><kbd>Q</kbd><b id="ab-q-n"></b><i id="ab-q-s"></i></div>
-      <div id="ab-e"><kbd>E</kbd><b id="ab-e-n"></b><i id="ab-e-s"></i></div>
-      <div id="ab-x" class="ult"><kbd>X</kbd><b id="ab-x-n"></b><i id="ab-x-s"></i></div>
+      <div id="ab-1"><kbd>1</kbd><b id="ab-1-n"></b><i id="ab-1-s"></i></div>
+      <div id="ab-2"><kbd>2</kbd><b id="ab-2-n"></b><i id="ab-2-s"></i></div>
+      <div id="ab-3"><kbd>3</kbd><b id="ab-3-n"></b><i id="ab-3-s"></i></div>
+      <div id="ab-4" class="ult"><kbd>4</kbd><b id="ab-4-n"></b><i id="ab-4-s"></i></div>
     </div>
     <div id="notice" hidden>FREE-MOUSE MODE &middot; this window cannot capture the mouse &middot; move the mouse to look; at a screen edge, or outside the window, the view keeps turning &middot; arrow keys also turn &middot; for a locked mouse run <b>Play Hollow Nine.bat</b></div>
 
@@ -81,9 +87,8 @@
       <div class="settings">
         <label>Mode <select data-set="map"><option value="depot">Horde: The Depot (huge)</option><option value="city">Horde: The Open City (huge)</option><option value="forest">Horde: The Forest (huge)</option><option value="wall">Defend the Wall</option><option value="yard">Horde: The Rail Yard</option><option value="depotOld">Horde: The Old Depot (small)</option><option value="containment">Classic: Containment</option><option value="deepstore">Classic: Deep Storage</option></select></label>
         <label>Rules <select data-set="rules"><option value="standard">Standard: 8 waves</option><option value="endless">Endless</option><option value="bossrush">Boss rush</option><option value="hold">Mission: hold the base (huge maps)</option><option value="clear">Mission: clear the district (huge maps)</option><option value="escort">Mission: escort the truck (huge maps)</option></select></label>
-        <label>Agent <select data-set="agent"><option value="surge">SURGE</option><option value="cinder">CINDER</option><option value="bulwark">BULWARK</option><option value="wraith">WRAITH</option><option value="tempest">TEMPEST</option></select></label>
-        <label>Q ability <select id="sel-q"></select></label>
-        <label>E ability <select id="sel-e"></select></label>
+        <label>Operator <select data-set="op"></select></label>
+        <label>Subclass <select id="sel-sub"></select></label>
         <label>Weather <select data-set="weather"><option value="clear">Clear</option><option value="night">Night</option><option value="fog">Fog</option><option value="rain">Rain</option><option value="storm">Storm</option></select></label>
         <label>Difficulty <select data-set="difficulty"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
       </div>
@@ -122,16 +127,23 @@
     </div>
   </section>
 
-  <!-- Between waves -->
-  <section id="upgrade" class="overlay clear" hidden>
+  <!-- The trader's screen: opened with E at the $$$ kiosk, between waves -->
+  <section id="trader" class="overlay clear" hidden>
     <div class="panel wide">
-      <h2>WAVE CLEARED</h2>
-      <p class="tag">Pick one. Press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, or click.</p>
-      <div id="cards"></div>
-      <p class="tag shop-head">Level your abilities with <span id="sp"></span>: <kbd>Q</kbd> <kbd>E</kbd> <kbd>X</kbd>, or click. Each level is stronger and recharges faster; levels 3 and 4 add an effect.</p>
-      <div id="skills"></div>
-      <p class="tag shop-head">Buy with <span id="points"></span>: press the key on the card, or click. Buying does not use your card.</p>
-      <div id="shop"></div>
+      <h2>THE TRADER</h2>
+      <p class="tag">You have <b id="cash"></b>. A weapon's next tier replaces the one you carry. <kbd>E</kbd> or <kbd>Esc</kbd> closes.</p>
+      <div id="trade-list" class="rows"></div>
+      <button id="btn-trade-close" type="button">BACK TO THE FIGHT</button>
+    </div>
+  </section>
+
+  <!-- The skill tree: L -->
+  <section id="tree" class="overlay clear" hidden>
+    <div class="panel wide">
+      <h2>SKILL TREE</h2>
+      <p id="tree-head" class="tag"></p>
+      <div id="tree-list" class="rows"></div>
+      <button id="btn-tree-close" type="button">BACK TO THE FIGHT</button>
     </div>
   </section>
 
@@ -163,24 +175,24 @@
     </div>
   </section>
 
-  <script src="vendor/three.min.js?v=20261223c"></script>
-  <script src="vendor/GLTFLoader.js?v=20261223c"></script>
-  <script src="js/ctx.js?v=20261223c"></script>
-  <script src="js/audio.js?v=20261223c"></script>
-  <script src="js/assets.js?v=20261223c"></script>
-  <script src="js/level.js?v=20261223c"></script>
-  <script src="js/fx.js?v=20261223c"></script>
-  <script src="js/player.js?v=20261223c"></script>
-  <script src="js/enemies.js?v=20261223c"></script>
-  <script src="js/weapons.js?v=20261223c"></script>
-  <script src="js/abilities.js?v=20261223c"></script>
-  <script src="js/events.js?v=20261223c"></script>
-  <script src="js/vehicle.js?v=20261223c"></script>
-  <script src="js/allies.js?v=20261223c"></script>
-  <script src="js/net.js?v=20261223c"></script>
-  <script src="js/pickups.js?v=20261223c"></script>
-  <script src="js/hud.js?v=20261223c"></script>
-  <script src="js/pad.js?v=20261223c"></script>
-  <script src="js/main.js?v=20261223c"></script>
+  <script src="vendor/three.min.js?v=20261224c"></script>
+  <script src="vendor/GLTFLoader.js?v=20261224c"></script>
+  <script src="js/ctx.js?v=20261224c"></script>
+  <script src="js/audio.js?v=20261224c"></script>
+  <script src="js/assets.js?v=20261224c"></script>
+  <script src="js/level.js?v=20261224c"></script>
+  <script src="js/fx.js?v=20261224c"></script>
+  <script src="js/player.js?v=20261224c"></script>
+  <script src="js/enemies.js?v=20261224c"></script>
+  <script src="js/weapons.js?v=20261224c"></script>
+  <script src="js/abilities.js?v=20261224c"></script>
+  <script src="js/events.js?v=20261224c"></script>
+  <script src="js/vehicle.js?v=20261224c"></script>
+  <script src="js/allies.js?v=20261224c"></script>
+  <script src="js/net.js?v=20261224c"></script>
+  <script src="js/pickups.js?v=20261224c"></script>
+  <script src="js/hud.js?v=20261224c"></script>
+  <script src="js/pad.js?v=20261224c"></script>
+  <script src="js/main.js?v=20261224c"></script>
 </body>
 </html>

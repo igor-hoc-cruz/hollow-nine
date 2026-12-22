@@ -6,7 +6,7 @@
 const assets = (() => {
   const MODELS = {
     zBasic: 'quaternius/Zombie_Basic', zChubby: 'quaternius/Zombie_Chubby', zArm: 'quaternius/Zombie_Arm',
-    surv0: 'quaternius/Survivor_Matt', surv1: 'quaternius/Survivor_Lis', surv2: 'quaternius/Survivor_Sam',
+    hound: 'quaternius/Hound', surv0: 'quaternius/Survivor_Matt', surv1: 'quaternius/Survivor_Lis', surv2: 'quaternius/Survivor_Sam',
     pine: 'graveyard/pine', rocks: 'graveyard/rocks',
     pistol: 'quaternius/Pistol', smg: 'quaternius/SMG', shotgun: 'quaternius/Shotgun', rifle: 'quaternius/Rifle',
     arc: 'blaster/blaster-o', flamer: 'blaster/blaster-b', minigun: 'blaster/blaster-p', launcher: 'blaster/blaster-r',

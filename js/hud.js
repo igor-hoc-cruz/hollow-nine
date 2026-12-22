@@ -16,7 +16,7 @@ const hud = (() => {
       H.buildMap();
       weapons.ORDER.forEach((k, i) => {
         const el = document.createElement('span');
-        el.id = 'slot-' + k; el.textContent = `${i + 1} ${weapons.DEFS[k].name}`;
+        el.id = 'slot-' + k;
         $('slots').appendChild(el);
       });
     },
@@ -43,7 +43,7 @@ const hud = (() => {
     // Shows the overlay that belongs to a game state and hides the rest.
     screen(state) {
       const id = state === 'paused' ? 'pause' : state;
-      for (const o of ['menu', 'pause', 'upgrade', 'dead', 'won']) $(o).hidden = o !== id;
+      for (const o of ['menu', 'pause', 'trader', 'tree', 'dead', 'won']) $(o).hidden = o !== id;
       $('hud').hidden = state === 'menu';
     },
 
@@ -100,17 +100,20 @@ const hud = (() => {
       }
       const p = player, w = weapons, d = w.DEFS[w.cur], s = w.inv[w.cur];
 
-      // Ability bar: two cooldowns and the ultimate's charge.
+      // Skill bar: three cooldowns and the ultimate's charge; the XP bar and the money.
       const ab = abilities, cost = ab.ultCost();
-      for (const k of ['q', 'e']) {
-        set('ab-' + k + '-n', ab.def(k)[0] + (ab.lv[k] > 1 ? '  ' + ab.lv[k] : ''));
+      for (const k of [1, 2, 3]) {
+        set('ab-' + k + '-n', ab.def(k)[0]);
         set('ab-' + k + '-s', ab.cd[k] > 0 ? Math.ceil(ab.cd[k]) + 's' : 'READY');
         cls('ab-' + k, 'ready', ab.cd[k] <= 0);
       }
-      set('ab-x-n', ab.def('x')[0] + (ab.lv.x > 1 ? '  ' + ab.lv.x : ''));
-      set('ab-x-s', ab.over > 0 || ab.stormT > 0 ? 'ACTIVE' : ab.ult >= cost ? 'READY' : `${Math.floor(ab.ult)} / ${cost}`);
-      cls('ab-x', 'ready', ab.ult >= cost);
+      set('ab-4-n', ab.def(4)[0]);
+      set('ab-4-s', ab.ult >= cost ? 'READY' : `${Math.floor(ab.ult)} / ${cost}`);
+      cls('ab-4', 'ready', ab.ult >= cost);
       cls('hud', 'over', ab.over > 0);
+      set('xp-n', `LV ${ab.level}` + (ab.sp ? `  ·  ${ab.sp} POINT${ab.sp > 1 ? 'S' : ''}: L` : ''));
+      style('xp-fill', 'width', Math.round(ab.xp / ab.need * 100) + '%');
+      set('money', '$ ' + Math.floor(G.points));
       set('kills', level.horde ? G.stats.kills + ' KILLS' + (allies.list.length ? `  ·  ${allies.list.length} survivor${allies.list.length > 1 ? 's' : ''}` : '') : '');
       set('hp-num', String(Math.ceil(p.hp)));
       style('hp-fill', 'width', Math.round(p.hp / p.maxHp * 100) + '%');
@@ -120,12 +123,12 @@ const hud = (() => {
       cls('vitals', 'low', p.hp < 35);
 
       set('wname', d.name);
-      set('mag', String(s.mag));
+      set('mag', d.melee ? 'BLADE' : String(s.mag));
       set('res', s.reserve === Infinity ? '/ ∞' : '/ ' + s.reserve);
-      cls('mag', 'low', s.mag <= Math.ceil(w.magSize(w.cur) * 0.25));
+      cls('mag', 'low', !d.melee && s.mag <= Math.ceil(w.magSize(w.cur) * 0.25));
       set('nades', '◆'.repeat(w.grenades) + '◇'.repeat(Math.max(0, w.maxGrenades - w.grenades)) + (w.mines ? '  ' + '▲'.repeat(w.mines) : '') +
         (G.build.bars ? `  H×${G.build.bars}` : '') + (G.build.turrets ? `  Y×${G.build.turrets}` : ''));
-      for (const k of w.ORDER) { cls('slot-' + k, 'own', w.inv[k].owned); cls('slot-' + k, 'cur', k === (w.next || w.cur)); }
+      w.ORDER.forEach((k, i) => { set('slot-' + k, '567890-='[i] + ' ' + w.DEFS[k].name); cls('slot-' + k, 'own', w.inv[k].owned); cls('slot-' + k, 'cur', k === (w.next || w.cur)); });
       // Objective line with distance, and the prompt when the switch is in reach.
       const o = G.objective, sw = o && level.switches[o.sw], od = sw ? Math.hypot(sw.x - p.pos.x, sw.z - p.pos.z) : 0;
       const ev = events.cur;
@@ -136,16 +139,18 @@ const hud = (() => {
       cls('objective', 'danger', wp < 40 && (line.startsWith('THE WALL') || line.startsWith('BASE')));
       cls('hud', 'ghost', ab.hidden > 0);
       const vp = vehicle.prompt(), car = vehicle.car, mt = vehicle.mount;
+      const shopD = level.shop ? Math.hypot(level.shop.x - p.pos.x, level.shop.z - p.pos.z) : 99;
       set('hint', car ? `${car.d.name} ${Math.max(0, Math.round(car.hp / car.d.hp * 100))}%  ·  ${car.fuel > 0 ? 'fuel ' + Math.ceil(car.fuel) + '%' : 'OUT OF FUEL'}  ·  W S drive, A D steer  ·  E to get out`
         : mt ? `HEAVY GUN  ·  heat ${Math.round(mt.heat * 100)}%${mt.jam ? '  JAMMED, let it cool' : ''}  ·  E to leave`
         : vp === 'gun' ? 'E: take the heavy gun' : vp ? 'E: drive the ' + { truck: 'truck', bike: 'motorbike', apc: 'armoured car' }[vp]
         : p.dead && net.running ? `DOWN  ·  back on your feet in ${Math.max(0, Math.ceil(G.downT))} s`
-        : sw && od < 2.4 ? 'E: throw the switch' : w.reloadT > 0 ? 'RELOADING' : s.mag === 0 && s.reserve <= 0 ? 'NO AMMO: switch weapon' : s.mag <= Math.ceil(w.magSize(w.cur) * 0.25) && s.reserve > 0 ? 'R to reload' : '');
+        : shopD < 4 ? (G.wave.breakT > 0 || G.mission || G.objective ? 'E: trade' : 'The trader opens between waves')
+        : sw && od < 2.4 ? 'E: throw the switch' : d.melee ? '' : w.reloadT > 0 ? 'RELOADING' : s.mag === 0 && s.reserve <= 0 ? 'NO AMMO: switch weapon' : s.mag <= Math.ceil(w.magSize(w.cur) * 0.25) && s.reserve > 0 ? 'R to reload' : '');
 
       const wave = G.wave, left = enemies.alive() + wave.queue.length + (wave.left || 0);
       set('wave', G.mission ? 'MISSION' : wave.n ? `WAVE ${wave.n}` + (isFinite(G.totalWaves) ? ` / ${G.totalWaves}` : '') : 'STAND BY');
       set('team', net.team());
-      set('left', ev && ev.kind === 'escape' ? 'get to the exit' : o ? 'objective' : wave.breakT > 0 ? `next wave in ${Math.ceil(wave.breakT)}` : `${left} hostile${left === 1 ? '' : 's'}`);
+      set('left', ev && ev.kind === 'escape' ? 'get to the exit' : o ? 'objective' : wave.breakT > 0 ? (wave.n ? `trader open: ${Math.ceil(wave.breakT)} s  ·  $$$ ${Math.round(shopD)} m` : `first wave in ${Math.ceil(wave.breakT)}`) : `${left} hostile${left === 1 ? '' : 's'}`);
       const hunted = enemies.hunting();
       set('status', hunted ? 'HUNTED' : 'UNDETECTED');
       cls('status', 'danger', hunted);
@@ -194,6 +199,7 @@ const hud = (() => {
       if (G.mission && G.mission.x !== undefined) { g.fillStyle = '#ffd24a'; g.fillRect(G.mission.x * k - 4, G.mission.z * k - 4, 8, 8); }   // mission beacon
       g.fillStyle = '#e8f0e0';
       for (const c of vehicle.cars) if (c.hp > 0) g.fillRect(c.x * k - 3, c.z * k - 3, 6, 6);          // vehicles
+      if (level.shop) { g.fillStyle = '#7dff8a'; g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.fillText('$$$', level.shop.x * k, level.shop.z * k + 4); }   // the trader
       g.fillStyle = '#9dff6a';
       for (const a of allies.list) g.fillRect(a.pos.x * k - 2, a.pos.z * k - 2, 4, 4);                 // survivors
       g.fillStyle = '#6ac0ff';

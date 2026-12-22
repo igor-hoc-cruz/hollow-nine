@@ -30,6 +30,25 @@ A first-person horror shooter for the browser, with two ways to play and three d
 - **Weather**: Clear, Night, Fog, Rain or Storm, chosen on the title screen. It changes light and how far you
   see, how fast the dead walk, how near they rise on the huge maps, and how long fire lasts in the rain.
 
+## How a run works
+
+- **Operators**: ten of them (PYRO, VOLT, MECH, FROST, MEDIC, SHADE, BREAKER, WARDEN, HUNTER, ORACLE), each with three
+  subclasses, each subclass with four skills on keys 1 to 4: a light quick one, a heavy one, a support one and an
+  ultimate that 200 kills charge. All 120 are rows of one table at the top of `js/abilities.js`.
+- **XP and the skill tree**: every kill gives XP. A full bar is a skill point and the next bar is 1.2 times as long.
+  L opens the tree: three ranks for each skill and six passive branches.
+- **Money and the trader**: every kill pays. Between waves the trader (marked `$$$` on the radar; a walk away on the
+  huge maps) sells weapons, ammunition, medkits, armour, mines, barricades and turrets for 50 seconds; Enter calls
+  the next wave sooner.
+- **24 weapons**: eight lines (knife, axe, pistol, machine gun, shotgun, sniper rifle, tesla coil, launcher), each with
+  two evolutions that replace the weapon you hold: knife to machete to katana, machine gun to belt-fed to minigun,
+  and so on (`TIERS` in `js/weapons.js`). You start with the knife and the pistol.
+- **Waves**: each has 1.2 times as many of the dead as the one before, and they grow from 1 to 5 times as strong
+  over the first twenty waves. Endless is the default rule.
+- **The dead**: twelve base kinds (hounds included, in packs) crossed with thirteen mutations (armoured, burning,
+  toxic, frostbitten, giant, volatile, rabid, regenerating, shrieking, plate-headed, leeching, berserk, elite):
+  168 kinds, the nastier ones from later waves (`MUTS` in `js/enemies.js`).
+
 Runs pay credits for permanent unlocks in the armoury; records are kept per map and difficulty; a daily
 challenge adds two modifiers for double credits.
 - **Rules** (title screen, horde maps): Standard (8 waves), Endless (the horde keeps growing and every wave past
@@ -64,15 +83,15 @@ keys turn as well.
 
 | Key | Action | Key | Action |
 |---|---|---|---|
-| W A S D | move | Mouse left | fire |
+| W A S D | move | Mouse left | fire, or swing a blade |
 | Shift | sprint | Mouse right | aim down sights |
-| C | crouch (silent steps); while sprinting: slide | R | reload |
+| C | crouch; while sprinting: slide | R | reload |
 | Space | jump | G | grenade |
-| 1 to 8, wheel | weapons | Q, E | agent abilities (E first uses a switch, a vehicle or a gun if one is in reach) |
-| V | shove (melee) | X | ultimate (charged by kills) |
-| B, mouse middle | alternate fire (pistol burst, shotgun double blast) | T | place a mine |
-| H | build a barricade ahead of you | Y | place a turret |
-| arrows | turn the view | key on each shop card (between waves) | buy from the shop |
+| 1 2 3 4 | your four skills (4 is the ultimate) | L | skill tree |
+| 5 6 7 8 9 0 - = | the eight weapon lines | Q, wheel | last weapon, next weapon |
+| E | trade at the $$$ stall, throw a switch, drive, take a gun | Enter | call the next wave |
+| V | shove | B, mouse middle | alternate fire (pistol burst, shotgun double blast) |
+| T | place a mine | H, Y | build a barricade, place a turret |
 | F | flashlight | Esc, P | pause and settings |
 
 ## Co-op
@@ -124,7 +143,7 @@ company or mobile networks) may fail to connect. A full horde costs the host abo
 | `js/player.js` | movement, collision, camera, health, flashlight |
 | `js/enemies.js` | classic enemies (models, senses, behaviour, bosses) and the instanced zombie horde |
 | `js/weapons.js` | weapon data, view models, firing, grenades, explosions |
-| `js/abilities.js` | the five agents, their abilities and ultimates |
+| `js/abilities.js` | the ten operators, their 120 skills, XP and the skill tree |
 | `js/events.js` | horde events: supply drop, hold the zone, defend the generator, extraction |
 | `js/vehicle.js` | the truck, motorbike and armoured car, and the mounted heavy guns |
 | `js/allies.js` | rescued survivors who follow and shoot |
@@ -154,15 +173,15 @@ FPS.info();                  // state, wave, health, ammo, score
 FPS.G.god = true;            // ignore damage
 FPS.use();                   // throw the objective's switch when next to it
 FPS.G.settings.map = 'deepstore'; FPS.start();   // maps: 'depot', 'city', 'forest', 'wall', 'yard', 'depotOld' (horde), 'containment', 'deepstore'
-FPS.cast('q');               // agent ability: 'q', 'e' or 'x' (ultimate)
-FPS.buy(0);                  // shop item 0 to 9, while the upgrade screen is up
+FPS.cast(1);                 // a skill: 1, 2, 3 or 4 (the ultimate)
+FPS.buy('smg');              // the trader: a weapon line's next tier, or 'ammo', 'med', 'armor', 'mines', 'bars', 'turret'
+FPS.spend(1);                // a skill point: a skill slot, or a passive id such as 'vit'
+FPS.G.settings.op = 'volt'; FPS.G.settings.subs = { volt: 'rail' }; FPS.start();   // operator and subclass
 FPS.build('bar');            // or 'turret': place what was bought
-FPS.levelUp('q');            // spend a skill point (upgrade screen): 'q', 'e' or 'x'
 FPS.vehicle.use();           // get in or out of a vehicle, or on or off a gun, when one is in reach
 FPS.G.settings.weather = 'storm'; FPS.start();   // 'clear', 'night', 'fog', 'rain', 'storm'
 FPS.G.settings.rules = 'endless'; FPS.start();    // 'standard', 'endless', 'bossrush', 'hold', 'clear', 'escort'
 FPS.events.start('supply');  // or 'hold', 'generator', 'rescue', 'escape'
-FPS.G.settings.loadout = { surge: { q: 1, e: 0 } };   // second Q ability for that agent (0 or 1 per slot)
 await FPS.net.join('code', true);   // co-op: host a room (false = join it); then FPS.start() on the host starts everyone
 FPS.net.players;             // the other players, by seat; FPS.net.leave() leaves the room
 ```

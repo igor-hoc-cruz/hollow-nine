@@ -13,6 +13,8 @@ const enemies = (() => {
     stalker: { name: 'Stalker', hp: 80, speed: 7.2, r: 0.4, h: 2.0, headY: 1.86, headF: 0, headR: 0.24, score: 200, dmg: 18, stride: 1.9, skin: 0x15121a },
     // Round 3, horde mode: slow, melee-only zombies in huge numbers, drawn with instancing (inst).
     // look: which zombie model a kind wears once the models have loaded (0 basic, 1 chubby, 2 one-armed)
+    // Hounds: low, fast and fragile. They come in packs (see spawnZombie).
+    dog: { look: 4, name: 'Hound', inst: true, dog: true, hp: 22, speed: 4.4, r: 0.4, h: 0.95, headY: 0.78, headF: 0.5, headR: 0.3, score: 15, dmg: 7, scale: 0.5, wide: 1, skin: 0x7a6a5a },
     zombie: { name: 'Zombie', inst: true, hp: 30, speed: 1.9, r: 0.36, h: 1.85, headY: 1.72, headF: 0, headR: 0.25, score: 10, dmg: 7, scale: 1, wide: 1, skin: 0x7d8f6c },
     // Legless: drags itself along the floor, slower still, and easy to miss under the crowd.
     dragger: { name: 'Dragger', inst: true, crawl: true, hp: 22, speed: 1.1, r: 0.36, h: 0.6, headY: 0.42, headF: 0.8, headR: 0.25, score: 10, dmg: 7, scale: 1, wide: 1, skin: 0x7d8f6c },
@@ -74,8 +76,50 @@ const enemies = (() => {
     return t.length ? t.map(q => level.cell(q.pos.x, q.pos.z)) : level.cell(player.pos.x, player.pos.z);
   }
 
+  // Mutations: any horde kind may rise as one of these. [id, name, first wave, what it changes].
+  // hp, dmg, speed and score multiply the base kind's; big scales the body; the rest are behaviours:
+  // burn sets fire where it dies, leak drips acid, boom bursts, scream calls more, regen heals itself,
+  // helm shrugs off headshots, rage speeds up when hurt, chill cannot be stunned, drain heals on every bite.
+  const MUTS = [
+    ['armored', 'Armoured', 2, { hp: 1.8, armor: 0.5, skin: 0x6a7078 }],
+    ['burning', 'Burning', 2, { burn: true, dmg: 1.3, skin: 0xff8a3a }],
+    ['toxic', 'Toxic', 3, { leak: true, skin: 0x8ad04a }],
+    ['frost', 'Frostbitten', 3, { hp: 1.5, speed: 0.8, chill: true, skin: 0x9fd8ff }],
+    ['giant', 'Giant', 4, { hp: 2.6, dmg: 1.5, big: 1.35, score: 2.5, skin: 0x8a7a6a }],
+    ['volatile', 'Volatile', 4, { boom: true, skin: 0xd0a040 }],
+    ['rabid', 'Rabid', 5, { speed: 1.35, hp: 0.8, skin: 0xb04a4a }],
+    ['regen', 'Regenerating', 5, { regen: 0.08, skin: 0x5ab07a }],
+    ['shrieking', 'Shrieking', 6, { scream: true, skin: 0xd8d8d0 }],
+    ['plated', 'Plate-headed', 6, { helm: true, hp: 1.3, skin: 0x4a5560 }],
+    ['leech', 'Leeching', 7, { dmg: 1.2, drain: true, skin: 0x8a2a4a }],
+    ['berserk', 'Berserk', 8, { rage: true, dmg: 1.4, skin: 0xc03020 }],
+    ['elite', 'Elite', 10, { hp: 3, dmg: 1.6, speed: 1.15, armor: 0.35, big: 1.15, score: 4, skin: 0x7a4ab0 }],
+  ];
+  // A mutant is a kind of its own, made once from the base kind and kept: "Burning Shambler", "Elite Hound".
+  const mutants = new Map();
+  function mutant(type, m) {
+    const key = type + '/' + m[0];
+    if (!mutants.has(key)) {
+      const b = TYPES[type], c = m[3], big = c.big || 1;
+      mutants.set(key, Object.assign(Object.create(b), c, {
+        name: m[1] + ' ' + b.name, mut: m[0], hp: b.hp * (c.hp || 1), dmg: b.dmg * (c.dmg || 1), speed: b.speed * (c.speed || 1), score: Math.round(b.score * (c.score || 1.6)),
+        scale: b.scale * big, r: b.r * big, h: b.h * big, headY: b.headY * big, headR: b.headR * big, armor: Math.max(b.armor || 0, c.armor || 0), boom: b.boom || c.boom,
+      }));
+    }
+    return mutants.get(key);
+  }
+  // The later the wave, the more of them are mutants, and the nastier the mutations on offer.
+  function rollMut(wave) {
+    if (Math.random() > Math.min(0.5, 0.04 + 0.025 * wave)) return null;
+    const open = MUTS.filter(m => m[2] <= wave);
+    return open.length ? pick(open) : null;
+  }
+  E.MUTS = MUTS;
+  E.kinds = () => Object.keys(TYPES).filter(k => TYPES[k].inst && !TYPES[k].boss).length * (MUTS.length + 1);   // how many kinds the horde can field
+
   // Which kind rises next, by wave: the later the wave, the wider the mix.
   const MIX = [
+    ['dog', 3, 0.022],
     ['hulk', 3, 0.012], ['screamer', 4, 0.015], ['burner', 4, 0.04], ['leaker', 3, 0.04], ['riot', 3, 0.06], ['bloater', 2, 0.06],
     ['soldier', 2, 0.08], ['lanky', 2, 0.08], ['shambler', 1, 0.08], ['dragger', 1, 0.1],
   ];
@@ -186,6 +230,25 @@ const enemies = (() => {
   // The zombie models are skinned, which cannot be instanced as it is. So a few poses of each walk cycle are baked
   // into plain geometry, and every zombie is drawn as an instance of the pose its stride is in: a handful of draw
   // calls for the whole horde. norm: reuse another bake's size and footing (the crawl lies where the walk stands).
+  // A grimmer skin for the dead: the model's bright colours pulled most of the way to grey, darkened and stained.
+  const grims = new Map();
+  function grim(map) {
+    if (grims.has(map)) return grims.get(map);
+    const img = map.image, c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = img.width; c.height = img.height;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height), a = d.data;
+    for (let i = 0; i < a.length; i += 4) {
+      const l = a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11;
+      a[i] = (a[i] * 0.3 + l * 0.7) * 0.74 + 10; a[i + 1] = (a[i + 1] * 0.3 + l * 0.7) * 0.66; a[i + 2] = (a[i + 2] * 0.3 + l * 0.7) * 0.62;
+    }
+    g.putImageData(d, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    Object.assign(t, { flipY: map.flipY, colorSpace: map.colorSpace, magFilter: map.magFilter, minFilter: map.minFilter, wrapS: map.wrapS, wrapT: map.wrapT });
+    grims.set(map, t);
+    return t;
+  }
+
   function bake(name, clipName, nFrames, norm) {
     const g = assets.models[name], clip = g && THREE.AnimationClip.findByName(g.animations, clipName);
     if (!clip) return null;
@@ -198,7 +261,7 @@ const enemies = (() => {
       for (let i = 0; i < ix.count; i++) index.push(base + ix.getX(i));
       base += a.position.count;
     }
-    const mixer = new THREE.AnimationMixer(g.scene), action = mixer.clipAction(clip), mat = new THREE.MeshLambertMaterial({ map: skinned[0].material.map });
+    const mixer = new THREE.AnimationMixer(g.scene), action = mixer.clipAction(clip), mat = new THREE.MeshLambertMaterial({ map: grim(skinned[0].material.map) });
     action.play();
     const look = { frames: [], n: new Int32Array(nFrames), norm };
     for (let f = 0; f < nFrames; f++) {
@@ -230,12 +293,12 @@ const enemies = (() => {
   E.useModels = () => {
     const basic = bake('zBasic', 'Walk', 8), chubby = bake('zChubby', 'Walk', 8), arm = bake('zArm', 'Walk', 8);
     if (!basic || !chubby || !arm) return;   // a model is missing: stay with the boxes
-    looks = [basic, chubby, arm, bake('zBasic', 'Crawl', 8, basic.norm) || basic];
+    looks = [basic, chubby, arm, bake('zBasic', 'Crawl', 8, basic.norm) || basic, bake('hound', 'Run', 6) || basic];
     for (const m of zSets[0]) m.count = 0;
   };
 
   function drawBaked(e, tilt, sink) {
-    const L = looks[e.d.crawl ? 3 : e.d.look || 0], N = L.frames.length;
+    const L = looks[e.d.crawl && !e.d.dog ? 3 : e.d.look || 0], N = L.frames.length;
     const f = Math.floor((e.walk / 6.2832 % 1 + 1) % 1 * N), k = L.n[f];
     if (k >= CAP) return;
     L.n[f]++;
@@ -408,7 +471,7 @@ const enemies = (() => {
     const chance = clamp(0.62 + G.diff.acc - e.dist * 0.014 - (moving > 6 ? 0.2 : moving > 2 ? 0.1 : 0) - p.crouch * 0.1, 0.12, 0.8);
     if (level.los(mz, target) && Math.random() < chance) {
       fx.tracer(mz, target, 0xff6a4a);
-      p.damage(e.d.dmg, e.pos);
+      p.damage((e.d.dmg * (e.pow || 1)), e.pos);
       return;
     }
     const off = 0.5 + e.dist * 0.05;
@@ -448,7 +511,7 @@ const enemies = (() => {
     audio.thud(e.pos);
     G.shake = Math.max(G.shake, clamp(1.3 - e.dist / 14, 0.2, 1));
     for (let a = 0; a < 6.28; a += 0.4) fx.burst(e.pos.x + Math.cos(a) * 5, 0.2, e.pos.z + Math.sin(a) * 5, { n: 3, color: 0x6a5a4a, speed: 3, life: 0.7, size: 0.3, grav: 2, up: 2 });
-    if (e.dist < 7.5 && p.onGround) { p.damage(e.d.dmg, e.pos); p.vel.y = 6; }   // jump to dodge the shockwave
+    if (e.dist < 7.5 && p.onGround) { p.damage((e.d.dmg * (e.pow || 1)), e.pos); p.vel.y = 6; }   // jump to dodge the shockwave
   }
 
   // ---- behaviour per type -------------------------------------------------------
@@ -483,7 +546,7 @@ const enemies = (() => {
       if (e.lit) { e.wx = -e.dx; e.wz = -e.dz; e.sp = 0.3; e.fx = e.dx; e.fz = e.dz; }
       else if (e.dist < 1.7) {
         hold(e);
-        if (e.cool <= 0 && e.sees) { player.damage(e.d.dmg, e.pos); e.cool = 1; audio.stalker(e.pos); }
+        if (e.cool <= 0 && e.sees) { player.damage((e.d.dmg * (e.pow || 1)), e.pos); e.cool = 1; audio.stalker(e.pos); }
       } else chase(e);
     },
 
@@ -504,7 +567,7 @@ const enemies = (() => {
       if (e.leap) {
         e.vy -= 20 * dt; e.pos.y += e.vy * dt;
         if (e.pos.y <= 0) { e.pos.y = 0; e.leap = false; e.vx *= 0.3; e.vz *= 0.3; }
-        if (!e.bit && Math.hypot(p.pos.x - e.pos.x, p.pos.y + 0.5 - e.pos.y, p.pos.z - e.pos.z) < e.d.r + 0.8) { e.bit = true; p.damage(e.d.dmg, e.pos); }
+        if (!e.bit && Math.hypot(p.pos.x - e.pos.x, p.pos.y + 0.5 - e.pos.y, p.pos.z - e.pos.z) < e.d.r + 0.8) { e.bit = true; p.damage((e.d.dmg * (e.pow || 1)), e.pos); }
         return;
       }
       if (e.clear && e.dist < 7 && e.dist > 2 && e.cool <= 0) {
@@ -513,7 +576,7 @@ const enemies = (() => {
         audio.crawler(e.pos);
       } else if (e.dist < e.d.r + 1.05) {
         hold(e);
-        if (e.cool <= 0 && e.sees) { p.damage(e.d.dmg * 0.7, e.pos); e.cool = 0.9; }
+        if (e.cool <= 0 && e.sees) { p.damage((e.d.dmg * (e.pow || 1)) * 0.7, e.pos); e.cool = 0.9; }
       } else {
         chase(e);
         if (e.clear && e.dist < 12) {   // weave while closing in
@@ -574,7 +637,7 @@ const enemies = (() => {
         if (e.t <= 0) { e.mode = 'advance'; e.cool = 1; }
       } else if (e.mode === 'swing') {
         hold(e);
-        if (e.t <= 0) { if (e.dist < 3) p.damage(e.d.dmg, e.pos); e.mode = 'advance'; e.cool = 1.3; }
+        if (e.t <= 0) { if (e.dist < 3) p.damage((e.d.dmg * (e.pow || 1)), e.pos); e.mode = 'advance'; e.cool = 1.3; }
       }
     },
 
@@ -677,7 +740,7 @@ const enemies = (() => {
   E.damage = (e, amt, info = {}) => {
     if (e.dead) return false;
     const mult = info.head ? (e.d.armor ? 2 : 2.5) : info.boom ? 0.9 : e.d.armor || 1;   // armoured types: weak spot x2
-    if (abilities.over > 0) amt *= abilities.overBoost;   // a levelled Overdrive makes every hit harder
+    amt *= abilities.boost;   // a skill that makes every hit harder
     if (e.inst && net.guest) return claim(e, amt * mult * G.mods.dmg * (e.frozen > 0 ? 1.5 : 1), info);
     if (e.inst) return hurtZombie(e, amt * mult * G.mods.dmg * (e.frozen > 0 ? 1.5 : 1), info);
     e.hp -= amt * mult * G.mods.dmg * (e.lit ? 1.5 : 1);
@@ -750,7 +813,7 @@ const enemies = (() => {
   }
 
   function spawnZombie(type, at) {
-    const d = TYPES[type], p = anyone();
+    const mut = TYPES[type].boss ? null : rollMut(G.wave.n), d = mut ? mutant(type, mut) : TYPES[type], p = anyone(), pack = d.dog && !at;
     // Defend the wall: far up the field (the first wave starts part of the way down, so the wait is short).
     if (!at && level.wallZ) at = { x: rand(4, level.W * CELL - 4), z: rand(5, 18) + (G.wave.n <= 1 ? rand(0, 60) : 0) };
     if (!at && level.big) at = ringSpot();
@@ -764,10 +827,13 @@ const enemies = (() => {
       }
       at = at || pick(level.spawns);
     }
-    const hp = d.hp * G.diff.hp * (G.daily ? G.daily.ehp : 1) * (d.boss ? 1 : 1 + 0.04 * Math.max(0, G.wave.n - 1));
+    // Strength by wave (G.wave.str, 1 to 5): all of it on health, part of it on damage; bosses feel half of it.
+    const str = d.boss ? Math.sqrt(G.wave.str || 1) : G.wave.str || 1;
+    const hp = d.hp * G.diff.hp * (G.daily ? G.daily.ehp : 1) * str;
+    if (pack) for (let i = 0; i < 3; i++) spawnZombie('dog', { x: at.x + rand(-2, 2), z: at.z + rand(-2, 2) });   // the rest of the pack
     const shade = rand(0.55, 1);
     const e = {
-      type, d, inst: true, hp, maxHp: hp, s: d.scale * rand(0.93, 1.07), speed: d.speed * rand(0.8, 1.2),
+      type, d, inst: true, hp, maxHp: hp, pow: 1 + (str - 1) * 0.375, s: d.scale * rand(0.93, 1.07), speed: d.speed * rand(0.8, 1.2),
       pos: { x: at.x + rand(-0.8, 0.8), y: 0, z: at.z + rand(-0.8, 0.8) }, vx: 0, vz: 0, yaw: rand(6.28),
       ox: rand(-0.7, 0.7), oz: rand(-0.7, 0.7),          // personal offset inside a cell, so streams do not form single files
       cloth: d.cloth || (Math.random() < 0.2 ? [rand(0.3, 0.45), 0.06, 0.05] : [rand(0.25, 0.6) * shade, rand(0.25, 0.55) * shade, rand(0.25, 0.6) * shade]),   // some are soaked in blood
@@ -830,11 +896,12 @@ const enemies = (() => {
   }
 
   function hurtZombie(e, dmg, info) {
+    if (e.d.helm) info.head = false;   // plate over the skull
     if (e.shield) dmg *= 0.3;   // the Shepherd is hard to hurt while its flock stands close
     e.hp -= dmg; e.flash = 0.08; e.hitT = 0.25;
     const l = Math.hypot(info.dx || 0, info.dz || 0);
     if (l > 0) { const k = (info.boom ? 4 : 1.2) / (e.d.r * 4); e.vx += info.dx / l * k; e.vz += info.dz / l * k; }
-    if (info.x !== undefined) fx.burst(info.x, info.y, info.z, { n: info.head ? 5 : 2, color: 0x7a1010, speed: 3, life: 0.4, size: 0.08 });
+    if (info.x !== undefined) fx.burst(info.x, info.y, info.z, { n: info.head ? 10 : 4, color: 0x6a0a0a, speed: 3.6, life: 0.5, size: 0.1 });
     audio.flesh(e.pos);
     if (e.hp > 0) return false;
     e.dead = true;
@@ -949,6 +1016,11 @@ const enemies = (() => {
 
       // Steering: toward the next cell of the flow field, or straight at the player when close.
       let wx = 0, wz = 0;
+      if (e.d.mut) {   // what the mutations do while alive
+        if (e.d.regen && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * e.d.regen * dt);
+        if (e.d.chill) e.stag = Math.min(e.stag, 0.1);
+        if (e.d.rage && e.hp < e.maxHp * 0.5 && !e.raged) { e.raged = true; e.speed *= 1.6; }
+      }
       if (e.stag > 0) e.stag -= dt;
       else if (hidT && !lure) {   // lost the scent: shuffle about
         wx = Math.sin(e.walk * 0.3 + e.ox * 9) * 0.4; wz = Math.cos(e.walk * 0.3 + e.oz * 9) * 0.4;
@@ -957,7 +1029,7 @@ const enemies = (() => {
         const tgx = gen ? E.goalB.x : gx, tgz = gen ? E.goalB.z : gz;
         let nc = e.alt && nextB[e.cell] >= 0 ? nextB[e.cell] : nextCell[e.cell];
         const hx = tgx - e.pos.x, hz = tgz - e.pos.z, hd = Math.hypot(hx, hz) || 0.01;
-        if (gen && hd < E.goalB.r + r + 0.6) { E.goalB.hit(e.d.dmg * 0.5 * dt); e.cool = 0.9; }   // clawing at the generator
+        if (gen && hd < E.goalB.r + r + 0.6) { E.goalB.hit((e.d.dmg * (e.pow || 1)) * 0.5 * dt); e.cool = 0.9; }   // clawing at the generator
         else if (nc < 0 && wallZ && e.pos.z < wallZ) { wx = e.sideT > 0 ? e.side : e.ox * 0.12; wz = e.sideT > 0 ? 0.3 : 1; }   // no way through yet: straight at the wall (sidestepping a rock or tree in the way)
         else if (hd < 3 || nc < 0 || nc === e.cell) { wx = hx / hd; wz = hz / hd; }
         else if (!gen && !lure && hd < 15 && e.slow <= 0) {
@@ -1008,7 +1080,7 @@ const enemies = (() => {
         const lx = tx * CELL, lz = tz * CELL, qx = clamp(e.pos.x, lx, lx + CELL), qz = clamp(e.pos.z, lz, lz + CELL);
         const ex = e.pos.x - qx, ez = e.pos.z - qz, d2 = ex * ex + ez * ez;
         if (d2 >= rc * rc) continue;
-        if (bars && level.barricades.has(tz * W + tx)) { level.hitBarricade(tz * W + tx, e.d.dmg * 0.6 * dt); tearing = true; }   // at a barricade or the wall
+        if (bars && level.barricades.has(tz * W + tx)) { level.hitBarricade(tz * W + tx, (e.d.dmg * (e.pow || 1)) * 0.6 * dt); tearing = true; }   // at a barricade or the wall
         if (d2 > 1e-8) { const d = Math.sqrt(d2), k = (rc - d) / d; e.pos.x += ex * k; e.pos.z += ez * k; }
         else {
           const m1 = e.pos.x - lx, m2 = lx + CELL - e.pos.x, m3 = e.pos.z - lz, m4 = lz + CELL - e.pos.z, m = Math.min(m1, m2, m3, m4);
@@ -1023,7 +1095,8 @@ const enemies = (() => {
         if (me) { p.pos.x += dx * k * 0.3; p.pos.z += dz * k * 0.3; }
       }
       if (!hidT && reachY && dist < r + 0.85 + (e.d.reach || 0) && e.cool <= 0 && e.stag <= 0 && !t.dead) {
-        if (me) p.damage(e.d.dmg, e.pos); else net.hurt(t, e.d.dmg, e.pos);   // a guest takes its own damage on its own PC
+        if (e.d.drain) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.25);
+        if (me) p.damage((e.d.dmg * (e.pow || 1)), e.pos); else net.hurt(t, (e.d.dmg * (e.pow || 1)), e.pos);   // a guest takes its own damage on its own PC
         e.cool = 1.05;
       }
       // Pack steering walks straight at the player; if a wall stops it for a moment, go back to the path.

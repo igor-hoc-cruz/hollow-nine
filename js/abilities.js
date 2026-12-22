@@ -1,96 +1,234 @@
 'use strict';
-// Agents: each has two abilities on a cooldown (Q, E) and an ultimate (X) that kills charge up.
-// Every ability has four levels. Skill points (one to start, one per wave survived, one per event won) buy levels
-// between waves: nine are needed to max all three, so a run has to choose.
-// Each level makes the ability stronger and quicker to recharge, and levels 3 and 4 add a new effect.
+// Operators: ten of them, three subclasses each, four skills per subclass on keys 1 to 4.
+// Skill 1 is light and quick, 2 hits hard on a longer cooldown, 3 is support, 4 is the ultimate (charged by kills).
+// Every skill is one row of data, [name, cooldown, primitive, parameters], run by a primitive further down.
+// XP from kills fills a bar; each time it fills you get a skill point for the tree (L) and the next bar is 1.2x longer.
 
 const abilities = (() => {
-  // Each slot: [name, cooldown in seconds (or kills needed for the ultimate), function, what levels 2, 3 and 4 add].
-  const AGENTS = {
-    surge: {
-      name: 'SURGE', blurb: 'Mobility: dash through the crowd, stun it, then overdrive your guns.',
-      q: ['Dash', 6, dash, ['Longer, hits harder', 'Leaves a trail of lightning', 'Ends in a stunning burst', 'Mastery: it casts a second time on its own']],
-      e: ['Shockwave', 13, shockwave, ['Wider, hits harder', 'A second wave follows', 'The stunned take +50% damage', 'Mastery: it casts a second time on its own']],
-      x: ['Overdrive', 60, overdrive, ['Lasts longer', 'Your shots hit 50% harder', 'Every kill heals you', 'Mastery: lasts 60% longer']],
-    },
-    cinder: {
-      name: 'CINDER', blurb: 'Area denial: a burning line, firebombs, and a firestorm around you.',
-      q: ['Fire Line', 15, fireLine, ['Longer and hotter', 'Three lines side by side', 'Holds them in the flames', 'Mastery: it casts a second time on its own']],
-      e: ['Firebomb', 10, firebomb, ['Bigger blast', 'Scatters four bomblets', 'Napalm: burns twice as long', 'Mastery: it casts a second time on its own']],
-      x: ['Firestorm', 75, firestorm, ['A fourth, wider ring', 'A second storm follows', 'Every ring keeps burning', 'Mastery: it casts a second time on its own']],
-    },
-    bulwark: {
-      name: 'BULWARK', blurb: 'Hold the line: a sentry gun, field dressing, and a bombardment.',
-      q: ['Sentry', 22, sentry, ['Lasts longer, hits harder', 'Fires rockets as well', 'A second sentry', 'Mastery: lasts 60% longer']],
-      e: ['Field Dressing', 18, dressing, ['Heals more, more armour', 'Throws the crowd back', 'Briefly untouchable, magazine refilled', 'Mastery: lasts 60% longer']],
-      x: ['Bombardment', 80, bombardment, ['More shells, heavier', 'Three lines of shells', 'Leaves the ground burning', 'Mastery: it casts a second time on its own']],
-    },
-    wraith: {
-      name: 'WRAITH', blurb: 'Trickery: vanish from the horde, lead it to a decoy, crush it in a singularity.',
-      q: ['Vanish', 16, vanish, ['Lasts longer', 'Leaves a decoy behind', 'Reappear with a stunning burst', 'Mastery: lasts 60% longer']],
-      e: ['Decoy', 14, decoy, ['Bigger blast', 'Blows up twice', 'Drags them in before it blows', 'Mastery: it casts a second time on its own']],
-      x: ['Singularity', 70, singularity, ['Wider, heavier collapse', 'Grinds what it holds', 'An aftershock ring', 'Mastery: it casts a second time on its own']],
-    },
-    tempest: {
-      name: 'TEMPEST', blurb: 'Control: freeze everything near you, chain lightning through the crowd, call a storm.',
-      q: ['Flash Freeze', 15, freeze, ['Wider and longer', 'The frozen shatter when killed', 'Hurts, and leaves a field of ice', 'Mastery: it casts a second time on its own']],
-      e: ['Chain Lightning', 9, chain, ['More targets, hits harder', 'Stuns what it strikes', 'Strikes twice', 'Mastery: it casts a second time on its own']],
-      x: ['Storm', 80, storm, ['Lasts longer', 'Strikes faster', 'Every strike leaves a stunning field', 'Mastery: lasts 60% longer']],
-    },
-  };
-  // The second choice for Q and E, picked per agent on the title screen. Same level rules as the first.
-  const GEN = ['Stronger', 'Wider reach', 'Stronger still, recharges faster', 'Mastery: it casts a second time on its own'];
-  const ALT = {
-    surge: { q: ['Blink Strike', 9, blink, GEN], e: ['Tether', 15, tether, GEN] },
-    cinder: { q: ['Fire Ring', 16, fireRing, GEN], e: ['Flare', 12, flare, GEN] },
-    bulwark: { q: ['Bulwark', 20, bulwarkBars, GEN], e: ['Ammo Cache', 28, ammoCache, GEN] },
-    wraith: { q: ['Shadow Step', 9, shadowStep, GEN], e: ['Mark', 12, mark, GEN] },
-    tempest: { q: ['Gale', 11, gale, GEN], e: ['Ball Lightning', 14, orb, GEN] },
+  const FIRE = 0xff7a1a, BOLT = 0x8ad4ff, ICE = 0xbfe8ff, TOX = 0x7cff4a, LIGHT = 0xffe9a0, DARK = 0x9a5aff, STEEL = 0xd0d6dc;
+  const ULT = 200;   // kills that charge an ultimate
+
+  const OPS = {
+    pyro: { name: 'PYRO', blurb: 'Fire.', subs: {
+      ember: { name: 'Ember', blurb: 'Fire that burns around you.', skills: [
+        ['Cinders', 3.5, 'nova', { r: 4.5, dmg: 45, color: FIRE, zone: ['fire', 2.5, 25, 3] }],
+        ['Fire Ring', 14, 'ring', { n: 10, d: 6, r: 2.4, t: 7, dps: 70, kind: 'fire' }],
+        ['Heat Shield', 20, 'aura', { t: 8, r: 4, dps: 30, kind: 'fire', guard: 0.5 }],
+        ['Firestorm', ULT, 'aura', { t: 14, r: 11, dps: 160, kind: 'fire', guard: 0.6, speed: 1.2 }]] },
+      lance: { name: 'Lance', blurb: 'Fire thrown as a projectile.', skills: [
+        ['Firebolt', 3, 'bolt', { dmg: 70, pierce: 2, burn: 3, color: FIRE }],
+        ['Dragon Lance', 13, 'bolt', { dmg: 320, pierce: 8, width: 1.4, burn: 5, color: FIRE }],
+        ['Flame Dash', 16, 'dash', { steps: 12, dmg: 50, trail: 'fire' }],
+        ['Sun Spear', ULT, 'bolt', { dmg: 2200, pierce: 60, width: 3, range: 70, burn: 8, boom: [6, 600], color: 0xffd070 }]] },
+      blast: { name: 'Blast', blurb: 'Explosions.', skills: [
+        ['Firecracker', 4, 'blast', { range: 22, R: 3.5, dmg: 110 }],
+        ['Firebomb', 14, 'blast', { range: 30, R: 6.5, dmg: 420, zone: ['fire', 6, 60, 5] }],
+        ['Blast Jump', 15, 'dash', { steps: 14, dmg: 0, end: [5, 160, 1.5], color: FIRE }],
+        ['Carpet Bomb', ULT, 'rain', { range: 35, r: 14, n: 22, R: 6, dmg: 900, t: 3.5 }]] },
+    } },
+    volt: { name: 'VOLT', blurb: 'Lightning.', subs: {
+      rail: { name: 'Railbolt', blurb: 'One bolt, a great deal of damage.', skills: [
+        ['Spark', 2.5, 'bolt', { dmg: 85, pierce: 1, stun: 0.6, color: BOLT }],
+        ['Railbolt', 12, 'bolt', { dmg: 650, pierce: 12, width: 1.1, range: 80, stun: 1.2, color: BOLT }],
+        ['Static Step', 14, 'dash', { steps: 14, dmg: 40, trail: 'shock' }],
+        ['Thunder Lance', ULT, 'bolt', { dmg: 3000, pierce: 99, width: 3.5, range: 90, stun: 4, boom: [5, 500], color: BOLT }]] },
+      dynamo: { name: 'Dynamo', blurb: 'A field that speeds you up and stings whatever is near.', skills: [
+        ['Jolt', 3, 'nova', { r: 5, dmg: 35, stun: 0.5, color: BOLT }],
+        ['Overcharge', 15, 'aura', { t: 9, r: 6, dps: 60, kind: 'shock', speed: 1.3, rapid: true }],
+        ['Battery', 20, 'aura', { t: 10, speed: 1.4, heal: 4 }],
+        ['Living Storm', ULT, 'aura', { t: 18, r: 10, dps: 140, kind: 'shock', speed: 1.5, rapid: true, boost: 1.5 }]] },
+      tempest: { name: 'Tempest', blurb: 'Storms called down on the ground you point at.', skills: [
+        ['Strike', 3.5, 'blast', { range: 35, R: 3, dmg: 100, stun: 0.8, color: BOLT }],
+        ['Thunderhead', 15, 'storm', { range: 35, r: 8, t: 7, gap: 0.28, dmg: 150, R: 3 }],
+        ['Static Field', 18, 'zone', { r: 6, t: 8, dps: 15, kind: 'shock' }],
+        ['Supercell', ULT, 'storm', { range: 45, r: 18, t: 16, gap: 0.1, dmg: 260, R: 4 }]] },
+    } },
+    mech: { name: 'MECH', blurb: 'Machines that fight for you.', subs: {
+      swarm: { name: 'Swarm', blurb: 'Small flying drones that shoot what comes near you.', skills: [
+        ['Scout Drone', 5, 'drone', { n: 1, life: 14, dmg: 14, rate: 0.22 }],
+        ['Gun Drones', 18, 'drone', { n: 3, life: 20, dmg: 22, rate: 0.16 }],
+        ['Repair Drone', 20, 'aura', { t: 10, heal: 6, guard: 0.8 }],
+        ['Drone Cloud', ULT, 'drone', { n: 9, life: 30, dmg: 30, rate: 0.12 }]] },
+      bastion: { name: 'Bastion', blurb: 'Turrets: far more damage, but they stay where you put them.', skills: [
+        ['Pop-up Gun', 6, 'turret', { n: 1, life: 12, dmg: 26 }],
+        ['Heavy Turret', 20, 'turret', { n: 1, life: 30, dmg: 60, rockets: true }],
+        ['Barricade', 16, 'bars', { n: 3, hp: 400 }],
+        ['Kill Zone', ULT, 'turret', { n: 4, life: 45, dmg: 80, rockets: true }]] },
+      titan: { name: 'Titan', blurb: 'A big android that walks into the crowd, shoots and punches.', skills: [
+        ['Servo Punch', 3.5, 'bolt', { dmg: 90, range: 5, width: 1.6, pierce: 4, shove: true, color: STEEL }],
+        ['Android', 22, 'android', { life: 25, dmg: 90, r: 3.2, guns: 18 }],
+        ['Overclock', 18, 'aura', { t: 8, guard: 0.6, speed: 1.15 }],
+        ['Colossus', ULT, 'android', { life: 45, dmg: 320, r: 5, guns: 50, big: 1.8 }]] },
+    } },
+    frost: { name: 'FROST', blurb: 'Ice.', subs: {
+      glacier: { name: 'Glacier', blurb: 'Cold that freezes everything around you.', skills: [
+        ['Frost Nova', 4, 'nova', { r: 5, dmg: 30, stun: 1.6, brittle: true, color: ICE }],
+        ['Deep Freeze', 15, 'zone', { r: 8, t: 7, dps: 40, kind: 'ice' }],
+        ['Ice Armour', 18, 'aura', { t: 9, guard: 0.45, r: 3, dps: 15, kind: 'ice' }],
+        ['Absolute Zero', ULT, 'nova', { r: 20, dmg: 500, stun: 9, brittle: true, color: ICE, zone: ['ice', 10, 60, 12] }]] },
+      shard: { name: 'Shard', blurb: 'Ice thrown as projectiles.', skills: [
+        ['Ice Shard', 2.8, 'bolt', { dmg: 75, pierce: 3, freeze: 1.2, color: ICE }],
+        ['Shard Fan', 12, 'bolt', { n: 7, fan: 0.1, dmg: 190, pierce: 4, freeze: 2, color: ICE }],
+        ['Glide', 14, 'dash', { steps: 13, dmg: 30, trail: 'ice' }],
+        ['Glacial Spike', ULT, 'bolt', { dmg: 2600, pierce: 80, width: 3.2, range: 70, freeze: 6, color: ICE }]] },
+      avalanche: { name: 'Avalanche', blurb: 'Bursts of ice that shatter the frozen.', skills: [
+        ['Snowball', 4, 'blast', { range: 25, R: 3.5, dmg: 95, freeze: 1, color: ICE }],
+        ['Avalanche', 15, 'rain', { range: 30, r: 7, n: 7, R: 4.5, dmg: 260, t: 1.2, freeze: 2 }],
+        ['Ice Wall', 16, 'bars', { n: 4, hp: 500 }],
+        ['Shatterstorm', ULT, 'storm', { follow: true, r: 16, t: 12, gap: 0.12, dmg: 300, R: 4, freeze: 2 }]] },
+    } },
+    medic: { name: 'MEDIC', blurb: 'Keeps you alive.', subs: {
+      surgeon: { name: 'Surgeon', blurb: 'Healing, and a sharp saw.', skills: [
+        ['Dart', 3, 'bolt', { dmg: 55, pierce: 1, leech: 6, color: TOX }],
+        ['Bone Saw', 12, 'nova', { r: 4.5, dmg: 260, color: STEEL }],
+        ['Field Dressing', 16, 'heal', { hp: 45, t: 6, regen: 8 }],
+        ['Miracle', ULT, 'heal', { hp: 999, armor: 100, t: 15, regen: 15, shield: 4 }]] },
+      plague: { name: 'Plague', blurb: 'Poison clouds that eat the crowd.', skills: [
+        ['Toxic Vial', 4, 'blast', { range: 22, R: 3, dmg: 40, color: TOX, zone: ['toxic', 5, 45, 3.5] }],
+        ['Miasma', 15, 'zone', { range: 28, r: 8, t: 10, dps: 110, kind: 'toxic' }],
+        ['Antidote', 18, 'heal', { hp: 30, t: 8, regen: 6 }],
+        ['Pandemic', ULT, 'ring', { n: 14, d: 11, r: 5, t: 16, dps: 200, kind: 'toxic', centre: true }]] },
+      stims: { name: 'Stims', blurb: 'Chemistry that makes your guns and legs faster.', skills: [
+        ['Scalpel', 2.5, 'bolt', { dmg: 60, range: 6, width: 1.4, pierce: 3, color: STEEL }],
+        ['Combat Stim', 16, 'aura', { t: 8, boost: 1.8, rapid: true }],
+        ['Second Skin', 18, 'heal', { hp: 25, armor: 50 }],
+        ['Berserk', ULT, 'aura', { t: 16, boost: 2.5, rapid: true, speed: 1.4, guard: 0.5, heal: 8 }]] },
+    } },
+    shade: { name: 'SHADE', blurb: 'Shadows.', subs: {
+      ghost: { name: 'Ghost', blurb: 'Unseen, with decoys that go off in the crowd.', skills: [
+        ['Throwing Knife', 2.5, 'bolt', { dmg: 80, pierce: 2, color: STEEL }],
+        ['Decoy Bomb', 14, 'lure', { range: 25, t: 5, blast: 420, r: 7 }],
+        ['Vanish', 18, 'vanish', { t: 6 }],
+        ['Nightfall', ULT, 'vanish', { t: 14, end: [12, 900, 4], boost: 2 }]] },
+      reaper: { name: 'Reaper', blurb: 'Close work: slashes, and dashes through them.', skills: [
+        ['Slash', 2.2, 'bolt', { dmg: 95, range: 5, width: 2, pierce: 5, color: DARK }],
+        ['Reap', 11, 'dash', { steps: 14, dmg: 260 }],
+        ['Blood Pact', 16, 'aura', { t: 8, leech: 3 }],
+        ['Harvest', ULT, 'nova', { r: 14, dmg: 1800, color: DARK, heal: 60 }]] },
+      rift: { name: 'Rift', blurb: 'Holes in the world that drag them in.', skills: [
+        ['Void Bolt', 3.5, 'bolt', { dmg: 60, pierce: 3, stun: 0.8, color: DARK }],
+        ['Singularity', 16, 'pull', { range: 28, r: 10, t: 3.5, boom: 500 }],
+        ['Blink', 12, 'blink', { range: 18 }],
+        ['Black Hole', ULT, 'pull', { range: 30, r: 20, t: 6, boom: 2400, grind: 120 }]] },
+    } },
+    breaker: { name: 'BREAKER', blurb: 'Explosives.', subs: {
+      grenadier: { name: 'Grenadier', blurb: 'Thrown bombs.', skills: [
+        ['Frag', 4, 'blast', { range: 24, R: 4, dmg: 130 }],
+        ['Cluster Bomb', 14, 'rain', { range: 28, r: 6, n: 6, R: 4.5, dmg: 300, t: 0.8 }],
+        ['Concussion', 14, 'nova', { r: 7, dmg: 20, stun: 3, color: STEEL }],
+        ['Big One', ULT, 'blast', { range: 40, R: 18, dmg: 3500 }]] },
+      rocketeer: { name: 'Rocketeer', blurb: 'Rockets in a straight line.', skills: [
+        ['Mini Rocket', 3.2, 'bolt', { dmg: 60, pierce: 1, boom: [3, 90], color: FIRE }],
+        ['Salvo', 13, 'bolt', { n: 5, fan: 0.09, dmg: 80, boom: [3.5, 220], color: FIRE }],
+        ['Rocket Jump', 14, 'dash', { steps: 16, dmg: 0, end: [4.5, 140, 1], color: FIRE }],
+        ['Barrage', ULT, 'rain', { range: 40, r: 16, n: 30, R: 6, dmg: 800, t: 4 }]] },
+      sapper: { name: 'Sapper', blurb: 'Mines, charges and walls.', skills: [
+        ['Tripmine', 5, 'mine', {}],
+        ['Satchel', 15, 'lure', { range: 14, t: 3, blast: 700, r: 8 }],
+        ['Fortify', 16, 'bars', { n: 4, hp: 600 }],
+        ['Minefield', ULT, 'rain', { r: 13, n: 26, R: 5.5, dmg: 1000, t: 2.5 }]] },
+    } },
+    warden: { name: 'WARDEN', blurb: 'Takes the hits.', subs: {
+      bulwark: { name: 'Bulwark', blurb: 'A shield arm and a heavy boot.', skills: [
+        ['Shield Bash', 3, 'bolt', { dmg: 70, range: 4.5, width: 2.2, pierce: 6, stun: 1, shove: true, color: STEEL }],
+        ['Ground Slam', 13, 'nova', { r: 7, dmg: 300, stun: 2, color: STEEL }],
+        ['Iron Skin', 18, 'aura', { t: 8, guard: 0.3 }],
+        ['Unbreakable', ULT, 'aura', { t: 16, guard: 0.1, r: 6, dps: 120, kind: 'light', heal: 6 }]] },
+      sentinel: { name: 'Sentinel', blurb: 'Beacons that pull the horde off you.', skills: [
+        ['Warning Shot', 3, 'bolt', { dmg: 65, pierce: 2, stun: 0.5, color: LIGHT }],
+        ['Beacon', 15, 'lure', { range: 22, t: 6, blast: 500, r: 8 }],
+        ['Rally', 18, 'heal', { hp: 35, armor: 40 }],
+        ['Last Stand', ULT, 'aura', { t: 15, guard: 0.2, boost: 2, rapid: true }]] },
+      fortress: { name: 'Fortress', blurb: 'Ground that holds them, and walls.', skills: [
+        ['Tar Trap', 5, 'zone', { range: 12, r: 3.5, t: 6, dps: 30, kind: 'toxic', hold: true }],
+        ['Spike Field', 15, 'ring', { n: 8, d: 5, r: 2.6, t: 9, dps: 90, kind: 'toxic', hold: true }],
+        ['Bunker', 18, 'bars', { n: 5, hp: 700 }],
+        ['Citadel', ULT, 'turret', { n: 3, life: 40, dmg: 70, rockets: true, bars: 5 }]] },
+    } },
+    hunter: { name: 'HUNTER', blurb: 'Patience.', subs: {
+      sharpshooter: { name: 'Sharpshooter', blurb: 'One shot, one line of bodies.', skills: [
+        ['Quick Shot', 2.5, 'bolt', { dmg: 110, pierce: 1, color: STEEL }],
+        ['Piercing Round', 11, 'bolt', { dmg: 480, pierce: 20, range: 90, width: 0.8, color: STEEL }],
+        ['Focus', 16, 'aura', { t: 7, boost: 1.7 }],
+        ['Kill Shot', ULT, 'bolt', { dmg: 9000, pierce: 6, range: 120, width: 1.2, boom: [4, 400], color: LIGHT }]] },
+      trapper: { name: 'Trapper', blurb: 'Snares and traps on the ground.', skills: [
+        ['Snare', 4.5, 'zone', { range: 16, r: 3.5, t: 5, dps: 25, kind: 'ice' }],
+        ['Bear Trap', 13, 'blast', { range: 14, R: 4, dmg: 380, stun: 3, color: STEEL }],
+        ['Smoke', 16, 'vanish', { t: 4 }],
+        ['Killing Field', ULT, 'ring', { n: 12, d: 8, r: 3.5, t: 14, dps: 220, kind: 'ice', centre: true }]] },
+      houndmaster: { name: 'Houndmaster', blurb: 'Hounds of your own that run them down.', skills: [
+        ['Whistle', 4, 'nova', { r: 6, dmg: 25, stun: 1.2, color: STEEL }],
+        ['Hounds', 18, 'android', { n: 2, life: 22, dmg: 70, r: 2, speed: 8, hound: true }],
+        ['Pack Bond', 18, 'heal', { hp: 30, t: 8, regen: 5 }],
+        ['The Pack', ULT, 'android', { n: 6, life: 35, dmg: 160, r: 2.4, speed: 9, hound: true }]] },
+    } },
+    oracle: { name: 'ORACLE', blurb: 'Light and time.', subs: {
+      radiance: { name: 'Radiance', blurb: 'Light that burns them and mends you.', skills: [
+        ['Sunbeam', 3, 'bolt', { dmg: 65, pierce: 4, color: LIGHT }],
+        ['Halo', 14, 'aura', { t: 8, r: 6, dps: 110, kind: 'light', heal: 3 }],
+        ['Blessing', 16, 'heal', { hp: 40, t: 6, regen: 6 }],
+        ['Daybreak', ULT, 'nova', { r: 22, dmg: 1500, stun: 5, color: LIGHT, heal: 100, zone: ['light', 12, 120, 12] }]] },
+      chrono: { name: 'Chrono', blurb: 'Time: theirs stops, yours runs.', skills: [
+        ['Time Skip', 3.5, 'nova', { r: 5, dmg: 30, stun: 1.5, color: DARK }],
+        ['Stasis Field', 15, 'zone', { range: 22, r: 9, t: 8, dps: 30, kind: 'rift' }],
+        ['Haste', 16, 'aura', { t: 8, speed: 1.45, rapid: true }],
+        ['Time Stop', ULT, 'nova', { r: 40, dmg: 100, stun: 12, color: DARK }]] },
+      judgement: { name: 'Judgement', blurb: 'Pillars of light from above.', skills: [
+        ['Smite', 3.5, 'blast', { range: 35, R: 3, dmg: 105, color: LIGHT }],
+        ['Pillar of Light', 14, 'storm', { range: 35, r: 5, t: 5, gap: 0.2, dmg: 200, R: 3.5 }],
+        ['Sanctuary', 18, 'zone', { r: 6, t: 9, dps: 40, kind: 'light', heal: 8 }],
+        ['Judgement Day', ULT, 'storm', { follow: true, r: 24, t: 14, gap: 0.08, dmg: 420, R: 4.5 }]] },
+    } },
   };
 
-  // Upgrade cards between waves change these (see the UPGRADES list in main.js).
-  const MODS = { dashCd: 1, shock: 1, fireT: 1, fireDps: 1, sentries: 1, heal: 1, vanish: 0, decoy: 1, freeze: 0, chain: 1, ultGain: 1 };
-  const MAXLV = 5;
+  // Passive branches of the skill tree: [id, name, what one rank does, effect]. Three ranks each.
+  const PASSIVES = [
+    ['vit', 'Vitality', '+20 maximum health', () => { player.maxHp += 20; player.hp += 20; }],
+    ['fleet', 'Fleet Foot', '+5% movement speed', () => { G.mods.speed *= 1.05; }],
+    ['dead', 'Deadeye', '+8% weapon damage', () => { G.mods.dmg *= 1.08; }],
+    ['hands', 'Quick Hands', '10% faster reload', () => { G.mods.reload *= 0.9; }],
+    ['scav', 'Scavenger', '+15% money from kills', () => { G.mods.cash *= 1.15; }],
+    ['hard', 'Hardened', '8% less damage taken', () => { A.tough *= 0.92; }],
+  ];
+  const MAXRANK = 3;
 
   const A = {
-    AGENTS, MAXLV, agent: 'surge', cd: { q: 0, e: 0 }, cdMult: 1, ult: 0,
-    ALT, pick: { q: 0, e: 0 },   // 0 = the agent's first ability in that slot, 1 = the second choice
-    orbs: [],
-    lv: { q: 1, e: 1, x: 1 },   // level of each ability this run
-    sp: 1,                      // skill points to spend
-    over: 0,          // seconds of Overdrive left
-    overBoost: 1,     // damage multiplier while Overdrive runs
-    overHeal: 0,      // health per kill while Overdrive runs
-    iframes: 0,       // seconds of invulnerability left (dash, second wind)
-    healT: 0, zones: [], sentries: [], queue: [],
-    mod: Object.assign({}, MODS),
-    hidden: 0,        // seconds the horde cannot see the player (Vanish)
-    lure: null,       // decoy the horde walks to: { x, z, t, mesh, ... }
-    pull: null,       // singularity dragging the horde in: { x, z, r, t, boom, mesh }
-    shatter: false,   // frozen enemies burst when killed
-    stormT: 0,
+    OPS, PASSIVES, MAXRANK, op: 'pyro', sub: 'ember', cdMult: 1,
+    cd: { 1: 0, 2: 0, 3: 0 }, ult: 0,
+    rank: { 1: 0, 2: 0, 3: 0, 4: 0 }, pas: {}, sp: 0, xp: 0, need: 100, level: 1,
+    // Live effects. speed, guard, boost: what the running auras multiply; tough: the tree's damage reduction.
+    speed: 1, guard: 1, boost: 1, tough: 1, leech: 0,
+    over: 0,          // seconds of free ammunition and faster fire left
+    iframes: 0,       // seconds of invulnerability left
+    hidden: 0,        // seconds the horde cannot see the player
+    lure: null,       // decoy the horde walks to: { x, z, t, mesh, blast, r }
+    pull: null,       // singularity dragging the horde in
+    shatter: false,   // frozen enemies burst when killed (FROST)
+    zones: [], sentries: [], queue: [], orbs: [], auras: [], drones: [], bots: [], storms: [],
+    regen: 0, regenT: 0,
   };
-  let scene = null, stormAcc = 0, wasHidden = false;
+  let scene = null, hideEnd = null;
   const DISC = new THREE.CircleGeometry(1, 18), BOX = new THREE.BoxGeometry(1, 1, 1), ICO = new THREE.IcosahedronGeometry(1, 0);
-  const glow = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
-  const ZONE = { fire: glow(0xff6a1a), shock: glow(0x4aa0ff), ice: glow(0xbfe8ff) };
+  const glow = color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false });
+  const ZCOL = { fire: FIRE, shock: BOLT, ice: ICE, toxic: TOX, light: LIGHT, rift: DARK };
+  const ZONE = {};
+  for (const k in ZCOL) ZONE[k] = glow(ZCOL[k]);
   const GUN = new THREE.MeshStandardMaterial({ color: 0x3a4a3a, roughness: 0.6, metalness: 0.4, flatShading: true });
   const EYE = new THREE.MeshBasicMaterial({ color: 0x6ac0ff });
-  const VOID = new THREE.MeshBasicMaterial({ color: 0x7a3aff, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
+  const VOID = new THREE.MeshBasicMaterial({ color: DARK, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
 
-  // Strength of an ability at its level: +30% per level above the first.
-  const pow = slot => 1 + 0.3 * (A.lv[slot] - 1);
-  const wide = slot => (A.lv[slot] >= 3 ? 1.25 : 1);       // second-choice abilities reach further from level 3
-  const long = slot => (A.lv[slot] >= 5 ? 1.6 : 1);        // mastery of an ability that lasts: 60% longer
-  // The ability in a slot right now: [name, cooldown or kills, function, level texts].
-  A.def = slot => (slot !== 'x' && A.pick[slot] ? ALT[A.agent][slot] : AGENTS[A.agent][slot]);
+  A.skills = () => OPS[A.op].subs[A.sub].skills;
+  A.def = slot => A.skills()[slot - 1];
+  A.ultCost = () => (level.horde ? ULT : Math.ceil(ULT / 6));
+
+  // ---- helpers ---------------------------------------------------------------
 
   // Point on the floor under the crosshair, at most `max` metres away.
   function aimPoint(max) {
     const eye = player.eye(), b = player.basis(), h = level.raycast(eye, b.f, max), t = h ? Math.max(0, h.t - 0.5) : max;
     return { x: eye[0] + b.f[0] * t, z: eye[2] + b.f[2] * t };
   }
-
+  const target = (p, w) => (p.range ? aimPoint(p.range * w) : { x: player.pos.x, z: player.pos.z });
   // Calls fn(enemy, distance) for every living enemy within r of (x, z).
   function around(x, z, r, fn) {
     for (const e of enemies.list) {
@@ -101,16 +239,24 @@ const abilities = (() => {
   }
   const flat = () => ({ x: -Math.sin(player.yaw), z: -Math.cos(player.yaw) });   // view direction on the ground
   const later = (t, fn) => A.queue.push({ t, fn });
+  // A small machine built from boxes: [width, height, depth, x, y, z, material].
+  const figure = (parts, mat) => { const g = new THREE.Group(); for (const [w, h, d, x, y, z, m] of parts) { const b = new THREE.Mesh(BOX, m || mat); b.scale.set(w, h, d); b.position.set(x, y, z); g.add(b); } scene.add(g); return g; };
 
-  // A patch of ground that keeps acting on whoever stands in it.
-  // kind: fire burns; shock burns a little and stuns; ice holds them in place. hold: fire that also slows.
-  function zone(x, z, r, t, dps, kind = 'fire', hold = false) {
+  // What a skill does to one enemy besides damage.
+  function touch(e, p, k) {
+    if (e.dead || e.d.boss) return;
+    if (p.stun) e.stag = Math.max(e.stag || 0, p.stun);
+    if (p.freeze) { e.stag = Math.max(e.stag || 0, p.freeze); e.frozen = Math.max(e.frozen || 0, p.freeze); }
+    if (p.burn && A.zones.length < 60) zone(e.pos.x, e.pos.z, 1.6, p.burn, 30 * k, 'fire');
+  }
+
+  // A patch of ground that keeps acting on whoever stands in it. fire, toxic and light burn; shock stuns;
+  // ice and rift hold them in place. hold: a burning kind that also slows. heal: health per second for you inside it.
+  function zone(x, z, r, t, dps, kind = 'fire', hold = false, heal = 0) {
     const mesh = new THREE.Mesh(DISC, ZONE[kind]);
     mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, 0.05, z); mesh.scale.setScalar(r);
     scene.add(mesh);
-    const fire = kind === 'fire';
-    // Rain puts fires out sooner (outdoors only).
-    A.zones.push({ x, z, r, kind, hold, t: t * (fire ? A.mod.fireT * (level.open ? G.wx.fire : 1) : 1), dps: dps * (fire ? A.mod.fireDps : 1), tick: 0, mesh });
+    A.zones.push({ x, z, r, kind, hold, heal, t: t * (kind === 'fire' && level.open ? G.wx.fire : 1), dps, tick: 0, mesh });   // rain puts fires out sooner
   }
 
   // One burst around a point: damage, a shove outward and a stun, with a ring of sparks.
@@ -119,396 +265,374 @@ const abilities = (() => {
     fx.sprite('magic_03', x, 1.1, z, { size: r * 0.5, grow: r * 2.5, life: 0.5, add: true, color, spin: 3 });
     around(x, z, r, e => {
       enemies.damage(e, dmg, { dx: e.pos.x - x, dz: e.pos.z - z, boom: true });
-      if (!e.d.boss && stun) { e.stag = Math.max(e.stag, stun); if (brittle) e.frozen = Math.max(e.frozen || 0, stun); }
+      if (!e.d.boss && !e.dead && stun) { e.stag = Math.max(e.stag || 0, stun); if (brittle) e.frozen = Math.max(e.frozen || 0, stun); }
     });
-    for (let a = 0; a < 6.28; a += 0.3) fx.burst(x + Math.cos(a) * r * 0.35, 0.6, z + Math.sin(a) * r * 0.35, { n: 2, color, speed: 7, life: 0.4, size: 0.12, grav: 0 });
+    for (let a = 0; a < 6.28; a += 0.4) fx.burst(x + Math.cos(a) * r * 0.35, 0.6, z + Math.sin(a) * r * 0.35, { n: 2, color, speed: 7, life: 0.4, size: 0.12, grav: 0 });
     fx.flash('boom', [x, 1.5, z], color, 400, 0.3);
     audio.thud({ x, z });
     G.shake = Math.max(G.shake, 0.4);
   }
 
-  // ---- SURGE ------------------------------------------------------------------
-
-  function dash() {
-    const p = player, k = G.input.keys, sy = Math.sin(p.yaw), cy = Math.cos(p.yaw), seen = new Set(), lv = A.lv.q;
-    let mx = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0), mz = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0);
-    if (!mx && !mz) mz = 1;
-    const l = Math.hypot(mx, mz), dx = (cy * mx - sy * mz) / l, dz = (-sy * mx - cy * mz) / l;
-    for (let i = 0; i < 12 + 2 * (lv - 1); i++) {
-      // Short steps, each one checked: the dash ends at the first wall or prop instead of slipping through it.
+  // Short checked steps along (dx, dz): stops at the first wall or prop. each(i) runs after every step taken.
+  function stride(dx, dz, steps, each) {
+    const p = player;
+    for (let i = 0; i < steps; i++) {
       const px = p.pos.x, pz = p.pos.z;
       p.pos.x += dx * 0.8; p.pos.z += dz * 0.8;
       level.resolve(p.pos, 0.4, 1.8);
       if (level.blocked[level.cell(p.pos.x, p.pos.z)] || !level.los([px, 1, pz], [p.pos.x, 1, p.pos.z])) { p.pos.x = px; p.pos.z = pz; break; }
-      fx.burst(p.pos.x, 1, p.pos.z, { n: 2, color: 0x8ad4ff, speed: 1.5, life: 0.35, size: 0.1, grav: 0 });
-      if (lv >= 3 && i % 2 === 0) zone(p.pos.x, p.pos.z, 1.6, 3, 40, 'shock');
-      around(p.pos.x, p.pos.z, 1.5, e => {
-        if (seen.has(e)) return;
-        seen.add(e);
-        enemies.damage(e, 60 * pow('q'), { dx, dz, boom: true, x: e.pos.x, y: e.d.h * 0.6, z: e.pos.z });
-      });
-    }
-    if (lv >= 4) pulse(p.pos.x, p.pos.z, 4.5, 40, 2, 0x8ad4ff);
-    p.vel.x = dx * 8; p.vel.z = dz * 8;
-    A.iframes = Math.max(A.iframes, 0.5);
-    G.shake = Math.max(G.shake, 0.25);
-  }
-
-  function shockwave() {
-    const p = player, lv = A.lv.e, r = 9 * A.mod.shock * (1 + 0.15 * (lv - 1)), stun = 3 * A.mod.shock;
-    pulse(p.pos.x, p.pos.z, r, 20 * pow('e'), stun, 0x6ac0ff, lv >= 4);
-    if (lv >= 3) later(0.6, () => pulse(player.pos.x, player.pos.z, r * 1.15, 20 * pow('e'), stun, 0x6ac0ff, lv >= 4));
-  }
-
-  function overdrive() {
-    const lv = A.lv.x;
-    A.over = (9 + 2 * (lv - 1)) * long('x'); A.overBoost = lv >= 3 ? 1.5 : 1; A.overHeal = lv >= 4 ? 1.5 : 0;
-  }
-
-  // ---- CINDER -----------------------------------------------------------------
-
-  function fireLine() {
-    const p = player, f = flat(), lv = A.lv.q;
-    for (const side of lv >= 3 ? [-2.8, 0, 2.8] : [0]) {
-      for (let i = 0; i < 7 + 2 * (lv - 1); i++) {
-        zone(p.pos.x + f.x * (3 + i * 2.3) - f.z * side, p.pos.z + f.z * (3 + i * 2.3) + f.x * side, 1.8, lv >= 4 ? 11 : 7, 70 * pow('q'), 'fire', lv >= 4);
-      }
+      if (each) each(i);
     }
   }
 
-  function firebomb() {
-    const p = player, eye = p.eye(), at = aimPoint(22), lv = A.lv.e, r = 4.2 * (1 + 0.12 * (lv - 1));
-    fx.tracer(eye, [at.x, 0.3, at.z], 0xff8a2a);
-    later(0.3, () => { G.explode(at.x, 0.5, at.z, r + 0.8, 90 * pow('e'), true); zone(at.x, at.z, r, lv >= 4 ? 12 : 6, 55 * pow('e')); });
-    if (lv >= 3) for (let i = 0; i < 4; i++) {
-      const a = i * 1.571 + 0.6, x = at.x + Math.cos(a) * (r + 1), z = at.z + Math.sin(a) * (r + 1);
-      later(0.7 + i * 0.12, () => { G.explode(x, 0.5, z, 3.5, 70, true); zone(x, z, 2, 4, 45); });
-    }
-  }
-
-  function firestorm() {
-    const p = player, x0 = p.pos.x, z0 = p.pos.z, lv = A.lv.x;
-    const rings = [[5, 6], [10, 10], [15, 14]].concat(lv >= 2 ? [[20, 18]] : []);
-    for (let pass = 0; pass < (lv >= 3 ? 2 : 1); pass++) {
-      rings.forEach(([r, n], ring) => {
-        for (let i = 0; i < n; i++) {
-          const a = i / n * 6.283 + ring + pass * 0.4, x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r;
-          later(pass * 1.6 + ring * 0.35, () => { G.explode(x, 0.5, z, 5.5, 160 * pow('x'), true); if (ring < 2 || lv >= 4) zone(x, z, 2.4, 4, 50); });
-        }
-      });
-    }
-  }
-
-  // ---- BULWARK ----------------------------------------------------------------
-
-  function sentry() {
-    const lv = A.lv.q;
-    for (let i = 0; i < A.mod.sentries + (lv >= 4 ? 1 : 0); i++) oneSentry(i, (20 + 5 * (lv - 1)) * long('q'), 16 * pow('q'), lv >= 3);
-  }
-  // The shop's turret: same gun, three times as long; turret upgrades make it hit harder, last longer and fire rockets.
-  A.turret = lv => oneSentry(0, 60 + 30 * lv, 16 * (1 + 0.5 * lv), lv >= 2);
-  function oneSentry(i, life, dmg, rockets) {
-    const p = player, f = flat(), side = i * 1.4, pos = { x: p.pos.x + f.x * 1.6 - f.z * side, y: 0, z: p.pos.z + f.z * 1.6 + f.x * side };
+  function sentry(i, life, dmg, rockets) {
+    const p = player, f = flat(), side = i * 1.6, pos = { x: p.pos.x + f.x * 1.6 - f.z * side, y: 0, z: p.pos.z + f.z * 1.6 + f.x * side };
     level.resolve(pos, 0.4, 1.2);
-    const g = new THREE.Group(), part = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(BOX, m); b.scale.set(w, h, d); b.position.set(x, y, z); g.add(b); };
-    part(0.5, 0.7, 0.5, GUN, 0, 0.35, 0); part(0.34, 0.26, 0.4, GUN, 0, 0.9, 0); part(0.08, 0.08, 0.5, GUN, 0, 0.92, 0.4); part(0.2, 0.06, 0.02, EYE, 0, 0.98, 0.21);
-    if (rockets) part(0.16, 0.16, 0.34, GUN, 0.26, 0.95, 0.05);
+    const g = figure([[0.5, 0.7, 0.5, 0, 0.35, 0], [0.34, 0.26, 0.4, 0, 0.9, 0], [0.08, 0.08, 0.5, 0, 0.92, 0.4], [0.2, 0.06, 0.02, 0, 0.98, 0.21, EYE]].concat(rockets ? [[0.16, 0.16, 0.34, 0.26, 0.95, 0.05]] : []), GUN);
     g.position.set(pos.x, 0, pos.z);
-    scene.add(g);
     A.sentries.push({ x: pos.x, z: pos.z, t: life, cool: 0, dmg, rockets, rocketT: 1.5, mesh: g });
   }
+  // The shop's turret: a long-lived gun; turret upgrades make it hit harder, last longer and fire rockets.
+  A.turret = lv => sentry(0, 60 + 30 * lv, 16 * (1 + 0.5 * lv), lv >= 2);
 
-  function dressing() {
-    const p = player, lv = A.lv.e;
-    A.healT = 3 * A.mod.heal * pow('e') * long('e');
-    p.armor = Math.min(p.maxArmor, p.armor + 25 + 10 * (lv - 1));
-    if (lv >= 3) pulse(p.pos.x, p.pos.z, 5.5, 10, 1.5, 0x9dff6a);
-    if (lv >= 4) { A.iframes = Math.max(A.iframes, 2); const s = weapons.inv[weapons.cur]; s.mag = weapons.magSize(weapons.cur); }
+  function bars(n, hp) {
+    const p = player, f = flat(), vert = Math.abs(f.x) > Math.abs(f.z);
+    for (let i = 0; i < n; i++) {
+      const s = (i - (n - 1) / 2) * 2, c = level.cell(p.pos.x + f.x * 3 - f.z * s, p.pos.z + f.z * 3 + f.x * s);
+      if (!level.blocked[c] && !level.barricades.has(c)) level.addBarricade(c, hp, false, vert);
+    }
   }
 
-  function bombardment() {
-    const p = player, f = flat(), x0 = p.pos.x, z0 = p.pos.z, lv = A.lv.x;
-    for (const side of lv >= 3 ? [-7, 0, 7] : [0]) {
-      for (let i = 0; i < 8 + 2 * (lv - 1); i++) {
-        const x = x0 + f.x * (9 + i * 6) - f.z * side, z = z0 + f.z * (9 + i * 6) + f.x * side;
-        later(0.5 + i * 0.16 + Math.abs(side) * 0.03, () => { G.explode(x, 0.6, z, 7.5, 260 * pow('x'), true); if (lv >= 4) zone(x, z, 3, 5, 50); });
+  // ---- primitives: what a row of the table can be -------------------------------
+  // p: the row's parameters, k: strength from the skill's rank, w: reach and duration from the top rank.
+
+  const PRIM = {
+    // Lines of force along the view, each hitting the first `pierce` enemies within `width` of it.
+    bolt(p, k, w) {
+      const eye = player.eye(), f = flat(), n = p.n || 1, range = (p.range || 40) * w;
+      for (let i = 0; i < n; i++) {
+        const a = (i - (n - 1) / 2) * (p.fan || 0.12), dx = f.x * Math.cos(a) - f.z * Math.sin(a), dz = f.z * Math.cos(a) + f.x * Math.sin(a), hits = [];
+        const wall = level.raycast(eye, [dx, 0, dz], range), end = wall ? wall.t : range;
+        for (const e of enemies.list) {
+          if (e.dead) continue;
+          const ex = e.pos.x - eye[0], ez = e.pos.z - eye[2], t = ex * dx + ez * dz;
+          if (t > 0 && t < end && Math.abs(ex * dz - ez * dx) < (p.width || 0.9) + e.d.r) hits.push([t, e]);
+        }
+        hits.sort((x, y) => x[0] - y[0]);
+        hits.slice(0, p.pierce || 1).forEach(([, e], j) => {
+          enemies.damage(e, p.dmg * k, { dx, dz, boom: p.shove, x: e.pos.x, y: e.pos.y + e.d.h * 0.6, z: e.pos.z });
+          touch(e, p, k);
+          if (p.leech) player.hp = Math.min(player.maxHp, player.hp + p.leech);
+          if (p.boom && j === 0) G.explode(e.pos.x, 0.8, e.pos.z, p.boom[0], p.boom[1] * k, true);
+        });
+        if (p.boom && !hits.length) G.explode(eye[0] + dx * end, 0.8, eye[2] + dz * end, p.boom[0], p.boom[1] * k, true);
+        fx.tracer([eye[0] + dx * 0.6, eye[1] - 0.25, eye[2] + dz * 0.6], [eye[0] + dx * end, eye[1] - 0.25, eye[2] + dz * end], p.color);
       }
-    }
-  }
-
-  // ---- WRAITH ------------------------------------------------------------------
-
-  function placeLure(x, z, t, blast, opt) {
-    const mesh = new THREE.Mesh(BOX, EYE);
-    mesh.scale.set(0.4, 1.7, 0.4); mesh.position.set(x, 0.85, z);
-    scene.add(mesh);
-    if (A.lure) scene.remove(A.lure.mesh);
-    A.lure = Object.assign({ x, z, t, blast, mesh }, opt);
-  }
-
-  function vanish() {
-    const p = player, lv = A.lv.q;
-    A.hidden = (5 + A.mod.vanish + 1.5 * (lv - 1)) * long('q');
-    if (lv >= 3) placeLure(p.pos.x, p.pos.z, 4, 150, { r: 6 });   // something for them to keep chasing
-  }
-
-  function decoy() {
-    const at = aimPoint(12), lv = A.lv.e;
-    placeLure(at.x, at.z, 7 * A.mod.decoy, 220 * A.mod.decoy * pow('e'), { r: 7 + (lv - 1), twice: lv >= 3, drag: lv >= 4 });
-  }
-
-  function singularity() {
-    const at = aimPoint(22), mesh = new THREE.Mesh(ICO, VOID), lv = A.lv.x;
-    mesh.position.set(at.x, 1.6, at.z);
-    scene.add(mesh);
-    if (A.pull) scene.remove(A.pull.mesh);
-    A.pull = { x: at.x, z: at.z, r: 15 + 2 * (lv - 1), t: 3.5, boom: 420 * pow('x'), grind: lv >= 3, ring: lv >= 4, tick: 0, mesh };
-  }
-
-  // ---- TEMPEST -----------------------------------------------------------------
-
-  function freeze() {
-    const p = player, lv = A.lv.q, t = 4 + A.mod.freeze + 0.7 * (lv - 1), r = 11 + 1.5 * (lv - 1);
-    A.shatter = lv >= 3;
-    around(p.pos.x, p.pos.z, r, e => {
-      if (lv >= 4) enemies.damage(e, 40, {});
-      if (!e.d.boss && !e.dead) { e.stag = t; e.frozen = t; }
-    });
-    if (lv >= 4) zone(p.pos.x, p.pos.z, 8, 6, 0, 'ice');
-    for (let a = 0; a < 6.28; a += 0.25) fx.burst(p.pos.x + Math.cos(a) * 4, 1, p.pos.z + Math.sin(a) * 4, { n: 2, color: 0xbfe8ff, speed: 6, life: 0.5, size: 0.12, grav: 1 });
-    fx.flash('boom', [p.pos.x, 1.5, p.pos.z], 0xbfe8ff, 300, 0.3);
-  }
-
-  function chain(again) {
-    const p = player, eye = p.eye(), b = p.basis(), mid = e => [e.pos.x, e.pos.y + e.d.h * 0.6, e.pos.z], seen = new Set(), lv = A.lv.e;
-    let cur = null, bd = 0.9, from = eye;
-    for (const e of enemies.list) {   // start with whatever is nearest the crosshair
-      if (e.dead) continue;
-      const c = mid(e), v = [c[0] - eye[0], c[1] - eye[1], c[2] - eye[2]], l = Math.hypot(v[0], v[1], v[2]);
-      if (l > 26) continue;
-      const dot = (v[0] * b.f[0] + v[1] * b.f[1] + v[2] * b.f[2]) / l;
-      if (dot > bd) { bd = dot; cur = e; }
-    }
-    for (let n = 0; n < (12 + 4 * (lv - 1)) * A.mod.chain && cur; n++) {
-      const c = mid(cur);
-      fx.tracer(from, c, 0xbfe8ff);
-      seen.add(cur);
-      enemies.damage(cur, 120 * pow('e'), { dx: c[0] - from[0], dz: c[2] - from[2], x: c[0], y: c[1], z: c[2] });
-      if (lv >= 3 && !cur.dead && !cur.d.boss) cur.stag = Math.max(cur.stag, 1.5);
-      from = c;
-      let nd = 7, next = null;
-      for (const e of enemies.list) {
-        if (e.dead || seen.has(e)) continue;
-        const d = Math.hypot(e.pos.x - c[0], e.pos.z - c[2]);
-        if (d < nd) { nd = d; next = e; }
+      G.shake = Math.max(G.shake, Math.min(0.6, p.dmg / 1500));
+    },
+    nova(p, k, w) {
+      const s = player.pos;
+      pulse(s.x, s.z, p.r * w, p.dmg * k, p.stun, p.color, p.brittle);
+      if (p.zone) zone(s.x, s.z, p.zone[3] * w, p.zone[1], p.zone[2] * k, p.zone[0]);
+      if (p.heal) player.hp = Math.min(player.maxHp, player.hp + p.heal);
+    },
+    blast(p, k, w) {
+      const at = target(p, w);
+      G.explode(at.x, 0.8, at.z, p.R * w, p.dmg * k, true);
+      if (p.stun || p.freeze) around(at.x, at.z, p.R * w, e => touch(e, p, k));
+      if (p.color) fx.sprite('light_02', at.x, 1.2, at.z, { size: p.R, grow: p.R * 4, life: 0.3, add: true, color: p.color });
+      if (p.zone) zone(at.x, at.z, p.zone[3] * w, p.zone[1], p.zone[2] * k, p.zone[0]);
+    },
+    // n explosions scattered over a circle, spread over t seconds.
+    rain(p, k, w) {
+      const at = target(p, w);
+      for (let i = 0; i < p.n; i++) {
+        const a = rand(6.28), d = Math.sqrt(Math.random()) * p.r * w, x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d;
+        later(p.t * i / p.n, () => { G.explode(x, 0.8, z, p.R, p.dmg * k, true); if (p.freeze) around(x, z, p.R, e => touch(e, p, k)); });
       }
-      cur = next;
-    }
-    if (lv >= 4 && again !== true) later(0.35, () => chain(true));
-  }
+    },
+    zone(p, k, w) {
+      const at = target(p, w);
+      zone(at.x, at.z, p.r * w, p.t * w, p.dps * k, p.kind, p.hold, p.heal);
+    },
+    // n patches in a circle of radius d round you (centre: one more in the middle).
+    ring(p, k, w) {
+      const s = player.pos;
+      for (let i = 0; i < p.n; i++) zone(s.x + Math.cos(i / p.n * 6.283) * p.d * w, s.z + Math.sin(i / p.n * 6.283) * p.d * w, p.r, p.t * w, p.dps * k, p.kind, p.hold);
+      if (p.centre) zone(s.x, s.z, p.r * 1.4, p.t * w, p.dps * k, p.kind, p.hold);
+    },
+    // An effect that stays on you for t seconds: a damaging field, speed, armour, healing, stronger or faster guns.
+    aura(p, k, w) {
+      let mesh = null;
+      if (p.r) { mesh = new THREE.Mesh(DISC, ZONE[p.kind]); mesh.rotation.x = -Math.PI / 2; mesh.scale.setScalar(p.r * w); scene.add(mesh); }
+      A.auras.push(Object.assign({ tick: 0, mesh }, p, { t: p.t * w, r: (p.r || 0) * w, dps: (p.dps || 0) * k, heal: (p.heal || 0) * k }));
+    },
+    dash(p, k, w) {
+      const key = G.input.keys, sy = Math.sin(player.yaw), cy = Math.cos(player.yaw), seen = new Set();
+      let mx = (key.KeyD ? 1 : 0) - (key.KeyA ? 1 : 0), mz = (key.KeyW ? 1 : 0) - (key.KeyS ? 1 : 0);
+      if (!mx && !mz) mz = 1;
+      const l = Math.hypot(mx, mz), dx = (cy * mx - sy * mz) / l, dz = (-sy * mx - cy * mz) / l, s = player.pos;
+      stride(dx, dz, Math.round(p.steps * w), i => {
+        fx.burst(s.x, 1, s.z, { n: 2, color: p.color || ZCOL[p.trail] || BOLT, speed: 1.5, life: 0.35, size: 0.1, grav: 0 });
+        if (p.trail && i % 2 === 0) zone(s.x, s.z, 1.7, 3.5, 40 * k, p.trail);
+        if (p.dmg) around(s.x, s.z, 1.5, e => { if (!seen.has(e)) { seen.add(e); enemies.damage(e, p.dmg * k, { dx, dz, boom: true, x: e.pos.x, y: e.d.h * 0.6, z: e.pos.z }); } });
+      });
+      if (p.end) pulse(s.x, s.z, p.end[0] * w, p.end[1] * k, p.end[2], p.color || BOLT);
+      player.vel.x = dx * 8; player.vel.z = dz * 8;
+      A.iframes = Math.max(A.iframes, 0.6);
+      G.shake = Math.max(G.shake, 0.25);
+    },
+    blink(p, k, w) {
+      const f = flat(), s = player.pos;
+      fx.burst(s.x, 1, s.z, { n: 14, color: DARK, speed: 3, life: 0.4, size: 0.12, grav: 0 });
+      stride(f.x, f.z, Math.round(p.range * w / 0.8));
+      fx.burst(s.x, 1, s.z, { n: 14, color: DARK, speed: 3, life: 0.4, size: 0.12, grav: 0 });
+      A.iframes = Math.max(A.iframes, 0.8); A.hidden = Math.max(A.hidden, 1.5 * k);
+    },
+    heal(p, k) {
+      player.hp = Math.min(player.maxHp, player.hp + p.hp * k);
+      if (p.armor) player.armor = Math.min(100, player.armor + p.armor * k);
+      if (p.regen) { A.regen = p.regen * k; A.regenT = p.t; }
+      if (p.shield) A.iframes = Math.max(A.iframes, p.shield);
+    },
+    turret(p, k, w) {
+      for (let i = 0; i < p.n; i++) sentry(i - (p.n - 1) / 2, p.life * w, p.dmg * k, p.rockets);
+      if (p.bars) bars(p.bars, 600);
+    },
+    bars(p, k) { bars(p.n, p.hp * k); },
+    mine() { weapons.mines = Math.min(weapons.maxMines, weapons.mines + 1); weapons.placeMine(); },
+    // Small flying guns that circle you and shoot the nearest of the dead.
+    drone(p, k, w) {
+      for (let i = 0; i < p.n; i++) {
+        const mesh = figure([[0.34, 0.12, 0.34, 0, 0, 0], [0.5, 0.02, 0.08, 0, 0.08, 0], [0.08, 0.02, 0.5, 0, 0.08, 0], [0.1, 0.05, 0.02, 0, -0.02, 0.18, EYE]], GUN);
+        A.drones.push({ ang: i / p.n * 6.283, t: p.life * w, cool: rand(p.rate), rate: p.rate, dmg: p.dmg * k, mesh });
+      }
+    },
+    // Walking machines (or hounds) that go to the nearest of the dead and hit everything round them.
+    android(p, k, w) {
+      const f = flat(), n = p.n || 1;
+      for (let i = 0; i < n; i++) {
+        const mesh = p.hound
+          ? figure([[0.36, 0.4, 1.0, 0, 0.55, 0], [0.26, 0.26, 0.34, 0, 0.75, 0.6], [0.1, 0.1, 0.04, 0, 0.8, 0.78, EYE], [0.1, 0.5, 0.1, 0.14, 0.25, 0.35], [0.1, 0.5, 0.1, -0.14, 0.25, 0.35], [0.1, 0.5, 0.1, 0.14, 0.25, -0.35], [0.1, 0.5, 0.1, -0.14, 0.25, -0.35]], GUN)
+          : figure([[0.9, 1.1, 0.55, 0, 1.75, 0], [0.5, 0.45, 0.45, 0, 2.55, 0], [0.34, 0.1, 0.04, 0, 2.58, 0.24, EYE], [0.3, 1.1, 0.3, 0.62, 1.7, 0], [0.3, 1.1, 0.3, -0.62, 1.7, 0], [0.34, 1.2, 0.36, 0.24, 0.6, 0], [0.34, 1.2, 0.36, -0.24, 0.6, 0]], GUN);
+        mesh.scale.setScalar(p.big || 1);
+        A.bots.push({ x: player.pos.x + f.x * 2 + i - n / 2, z: player.pos.z + f.z * 2, t: p.life * w, dmg: p.dmg * k, r: p.r, speed: p.speed || 4.5, guns: (p.guns || 0) * k, cool: 0, shot: 0, seek: 0, goal: null, mesh });
+      }
+    },
+    // Strikes from above on random enemies inside a circle, for t seconds. follow: the circle moves with you.
+    storm(p, k, w) {
+      const at = target(p, w);
+      A.storms.push({ x: at.x, z: at.z, follow: p.follow, r: p.r * w, t: p.t * w, gap: p.gap, acc: 0, dmg: p.dmg * k, R: p.R, freeze: p.freeze, color: p.freeze ? ICE : p.follow ? LIGHT : BOLT });
+    },
+    pull(p, k, w) {
+      const at = target(p, w), mesh = new THREE.Mesh(ICO, VOID);
+      mesh.position.set(at.x, 1.2, at.z); scene.add(mesh);
+      if (A.pull) scene.remove(A.pull.mesh);
+      A.pull = { x: at.x, z: at.z, r: p.r * w, t: p.t, boom: p.boom * k, grind: (p.grind || 0) * k, tick: 0, mesh };
+    },
+    vanish(p, k, w) {
+      A.hidden = Math.max(A.hidden, p.t * w);
+      hideEnd = p.end ? [p.end[0], p.end[1] * k, p.end[2]] : null;
+      if (p.boost) PRIM.aura({ t: p.t, boost: p.boost }, k, w);
+      fx.sprite('blackSmoke12', player.pos.x, 1.2, player.pos.z, { size: 2, grow: 3, life: 1.2, opacity: 0.8 });
+    },
+    lure(p, k, w) {
+      const at = target(p, w), mesh = new THREE.Mesh(BOX, EYE);
+      mesh.scale.set(0.4, 1.7, 0.4); mesh.position.set(at.x, 0.85, at.z); scene.add(mesh);
+      if (A.lure) scene.remove(A.lure.mesh);
+      A.lure = { x: at.x, z: at.z, t: p.t, blast: p.blast * k, r: p.r * w, mesh };
+    },
+  };
 
-  function storm() { A.stormT = (8 + 2 * (A.lv.x - 1)) * long('x'); }
+  // One plain line saying what a skill does, written from its row.
+  A.describe = ([, cd, kind, p]) => {
+    const what = {
+      bolt: () => `${p.n ? p.n + ' bolts' : 'A bolt'} for ${p.dmg}${p.pierce > 1 ? ', through ' + (p.pierce > 50 ? 'everything' : p.pierce) : ''}${p.boom ? ', exploding' : ''}${p.freeze ? ', freezing' : p.stun ? ', stunning' : p.burn ? ', burning' : ''}${p.leech ? ', healing you' : ''}`,
+      nova: () => `A burst ${p.r} m round you for ${p.dmg}${p.stun ? `, stun ${p.stun} s` : ''}${p.heal ? ', healing you' : ''}`,
+      blast: () => `An explosion ${p.R} m wide for ${p.dmg}${p.zone ? ', leaving ' + p.zone[0] : ''}${p.stun ? ', stunning' : ''}`,
+      rain: () => `${p.n} explosions of ${p.dmg} over ${p.r} m`,
+      zone: () => `${p.range ? 'Ground you point at' : 'Ground round you'}: ${p.kind}, ${p.r} m, ${p.t} s${p.heal ? ', heals you' : ''}`,
+      ring: () => `A ring of ${p.kind} round you for ${p.t} s, ${p.dps} a second`,
+      aura: () => `${p.t} s: ` + [p.r && `${p.kind} field ${p.r} m`, p.speed && `+${Math.round(p.speed * 100 - 100)}% speed`, p.guard && `${Math.round(100 - p.guard * 100)}% less damage`, p.boost && `x${p.boost} gun damage`, p.rapid && 'free ammo, faster fire', p.heal && `${p.heal} health a second`, p.leech && `${p.leech} health per kill`].filter(Boolean).join(', '),
+      dash: () => `A dash${p.dmg ? ' through them for ' + p.dmg : ''}${p.trail ? ', leaving ' + p.trail : ''}${p.end ? ', ending in a burst' : ''}`,
+      blink: () => `Step ${p.range} m ahead, unseen for a moment`,
+      heal: () => [`Heal ${p.hp > 500 ? 'fully' : p.hp}`, p.armor && `+${p.armor} armour`, p.regen && `${p.regen} a second for ${p.t} s`, p.shield && `${p.shield} s untouchable`].filter(Boolean).join(', '),
+      turret: () => `${p.n > 1 ? p.n + ' turrets' : 'A turret'} for ${p.life} s, ${p.dmg} a shot${p.rockets ? ', with rockets' : ''}`,
+      bars: () => `${p.n} barricades in front of you`,
+      mine: () => 'A mine at your feet',
+      drone: () => `${p.n > 1 ? p.n + ' drones' : 'A drone'} for ${p.life} s, ${p.dmg} a shot`,
+      android: () => `${p.hound ? (p.n || 1) + ' hounds' : 'An android'} for ${p.life} s, ${p.dmg} a hit${p.guns ? ', armed' : ''}`,
+      storm: () => `Strikes of ${p.dmg} ${p.follow ? 'all round you' : 'where you point'} for ${p.t} s`,
+      pull: () => `A hole that drags them in for ${p.t} s, then ${p.boom}`,
+      vanish: () => `Unseen for ${p.t} s${p.end ? ', ending in a burst' : ''}`,
+      lure: () => `A decoy that draws them for ${p.t} s, then ${p.blast}`,
+    }[kind]();
+    return `${what}. ${cd === ULT ? ULT + ' kills' : cd + ' s'}`;
+  };
 
-  // ---- second choices -----------------------------------------------------------
-
-  // A walkable point under the crosshair (the nearest free tile if the crosshair is on something solid).
-  function landing(max) {
-    const at = aimPoint(max), c = level.cell(at.x, at.z);
-    return level.blocked[c] ? level.center(level.nearestFree(c, at)) : at;
-  }
-
-  function blink() {   // SURGE: appear where you aim, in a burst
-    const p = player, at = landing(14 + 2 * (A.lv.q - 1));
-    fx.burst(p.pos.x, 1, p.pos.z, { n: 10, color: 0x8ad4ff, speed: 3, life: 0.4, size: 0.12, grav: 0 });
-    p.pos.x = at.x; p.pos.z = at.z; p.vel.x = p.vel.z = 0;
-    A.iframes = Math.max(A.iframes, 0.4);
-    pulse(at.x, at.z, 4.5 * wide('q'), 50 * pow('q'), 1.5, 0x8ad4ff);
-  }
-
-  function tether() {   // SURGE: drag everything near you to your feet, stunned
-    const p = player;
-    around(p.pos.x, p.pos.z, 12 * wide('e'), (e, d) => {
-      if (e.d.boss || d < 2.6) return;
-      const k = 2.4 / d, x = p.pos.x + (e.pos.x - p.pos.x) * k, z = p.pos.z + (e.pos.z - p.pos.z) * k;
-      if (!level.blocked[level.cell(x, z)]) { e.pos.x = x; e.pos.z = z; }
-      e.stag = Math.max(e.stag, 2 * pow('e'));
-    });
-    fx.flash('boom', [p.pos.x, 1.5, p.pos.z], 0x6ac0ff, 300, 0.25);
-    audio.thud(null);
-  }
-
-  function fireRing() {   // CINDER: a ring of fire around you
-    const p = player, r = 6 * wide('q');
-    for (let i = 0; i < 12; i++) zone(p.pos.x + Math.cos(i * 0.5236) * r, p.pos.z + Math.sin(i * 0.5236) * r, 1.9, 7, 60 * pow('q'));
-  }
-
-  function flare() {   // CINDER: one wide patch of fire where you aim
-    const at = aimPoint(24);
-    fx.tracer(player.eye(), [at.x, 0.3, at.z], 0xff8a2a);
-    later(0.25, () => { G.explode(at.x, 0.5, at.z, 4, 60, true); zone(at.x, at.z, 6 * wide('e'), 5, 80 * pow('e')); });
-  }
-
-  function bulwarkBars() {   // BULWARK: three barricades in front of you, at once
-    const p = player, f = flat();
-    for (const side of [-2, 0, 2]) {
-      const c = level.cell(p.pos.x + f.x * 3 - f.z * side, p.pos.z + f.z * 3 + f.x * side);
-      if (c !== level.cell(p.pos.x, p.pos.z)) level.addBarricade(c, 300 * pow('q'), false, Math.abs(f.x) > Math.abs(f.z));
-    }
-    audio.clang(p.pos);
-  }
-
-  function ammoCache() {   // BULWARK: every weapon and grenade refilled, and a little health
-    pickups.fillAmmo();
-    weapons.grenades = weapons.maxGrenades;
-    player.hp = Math.min(player.maxHp, player.hp + 15 * pow('e'));
-  }
-
-  function shadowStep() {   // WRAITH: step to where you aim, unseen for a moment
-    const p = player, at = landing(18 + 2 * (A.lv.q - 1));
-    fx.burst(p.pos.x, 1, p.pos.z, { n: 10, color: 0x9a6aff, speed: 3, life: 0.4, size: 0.12, grav: 0 });
-    p.pos.x = at.x; p.pos.z = at.z; p.vel.x = p.vel.z = 0;
-    A.hidden = Math.max(A.hidden, 1.5 + 0.5 * (A.lv.q - 1));
-  }
-
-  function mark() {   // WRAITH: everything near the point you aim at takes +50% damage for a while
-    const at = aimPoint(26), t = 6 * pow('e');
-    around(at.x, at.z, 10 * wide('e'), e => { e.frozen = Math.max(e.frozen || 0, t); });
-    for (let a = 0; a < 6.28; a += 0.4) fx.burst(at.x + Math.cos(a) * 4, 1, at.z + Math.sin(a) * 4, { n: 2, color: 0x9a6aff, speed: 4, life: 0.5, size: 0.12, grav: 0 });
-  }
-
-  function gale() {   // TEMPEST: a blast of wind that throws back everything in front of you
-    const p = player, f = flat();
-    around(p.pos.x, p.pos.z, 13 * wide('q'), (e, d) => {
-      if (((e.pos.x - p.pos.x) * f.x + (e.pos.z - p.pos.z) * f.z) / (d || 1) < 0.45) return;
-      enemies.damage(e, 25 * pow('q'), { dx: f.x, dz: f.z, boom: true });
-      if (!e.d.boss && !e.dead) { e.vx += f.x * 14; e.vz += f.z * 14; e.stag = Math.max(e.stag, 1.2); }
-    });
-    for (let i = 0; i < 14; i++) fx.burst(p.pos.x + f.x * (2 + i * 0.7) + rand(-2, 2), rand(0.4, 1.8), p.pos.z + f.z * (2 + i * 0.7) + rand(-2, 2), { n: 1, color: 0xdfeaf0, speed: 9, life: 0.35, size: 0.1, grav: 0 });
-    audio.thud(null);
-  }
-
-  function orb() {   // TEMPEST: a slow ball of lightning that zaps what it passes
-    const p = player, f = flat(), mesh = new THREE.Mesh(ICO, EYE);
-    mesh.scale.setScalar(0.45);
-    scene.add(mesh);
-    A.orbs.push({ x: p.pos.x + f.x * 1.5, z: p.pos.z + f.z * 1.5, vx: f.x * 4, vz: f.z * 4, t: 5 + (A.lv.e - 1), r: 4 * wide('e'), dmg: 22 * pow('e'), tick: 0, mesh });
-  }
-
-  // ---- shared -----------------------------------------------------------------
-
-  const LASTING = new Set([overdrive, sentry, dressing, vanish, storm]);
+  // ---- run state -----------------------------------------------------------------
 
   A.init = sc => { scene = sc; };
+  // Fire from a weapon (burning pellets): a small patch where it lands.
+  G.ignite = (x, z) => { if (A.zones.length < 60) zone(x, z, 1.6, 4, 35, 'fire'); };
 
   A.reset = () => {
-    for (const z of A.zones) scene.remove(z.mesh);
-    for (const s of A.sentries) scene.remove(s.mesh);
+    for (const list of [A.zones, A.sentries, A.orbs, A.auras, A.drones, A.bots]) for (const o of list) if (o.mesh) scene.remove(o.mesh);
     if (A.lure) scene.remove(A.lure.mesh);
     if (A.pull) scene.remove(A.pull.mesh);
-    for (const o of A.orbs) scene.remove(o.mesh);
     Object.assign(A, {
-      orbs: [],
-      cd: { q: 0, e: 0 }, ult: 0, over: 0, overBoost: 1, overHeal: 0, iframes: 0, healT: 0, zones: [], sentries: [], queue: [],
-      hidden: 0, lure: null, pull: null, stormT: 0, shatter: false, mod: Object.assign({}, MODS), lv: { q: 1, e: 1, x: 1 }, sp: 1,
+      cd: { 1: 0, 2: 0, 3: 0 }, ult: 0, rank: { 1: 0, 2: 0, 3: 0, 4: 0 }, pas: {}, sp: 0, xp: 0, need: 100, level: 1,
+      speed: 1, guard: 1, boost: 1, tough: 1, leech: 0, over: 0, iframes: 0, hidden: 0, lure: null, pull: null, regen: 0, regenT: 0,
+      zones: [], sentries: [], queue: [], orbs: [], auras: [], drones: [], bots: [], storms: [],
     });
-    wasHidden = false;
+    hideEnd = null;
   };
 
-  // Spend a skill point on an ability. Returns false when there is no point or the ability is at its top level.
-  A.levelUp = slot => {
-    if (A.sp <= 0 || !A.lv[slot] || A.lv[slot] >= MAXLV) return false;
-    A.sp--; A.lv[slot]++;
-    return true;
+  // Choose the operator and subclass for the run (names that do not exist fall back to the first).
+  A.choose = (op, sub) => {
+    A.op = OPS[op] ? op : 'pyro';
+    A.sub = OPS[A.op].subs[sub] ? sub : Object.keys(OPS[A.op].subs)[0];
+    A.shatter = A.op === 'frost';
   };
-  // What the next level of an ability adds, or null at the top.
-  A.nextPerk = slot => (A.lv[slot] >= MAXLV ? null : A.def(slot)[3][A.lv[slot] - 1]);
 
-  // Kills needed for the ultimate: hordes fill it quickly, so classic maps ask for far fewer.
-  A.ultCost = () => { const c = AGENTS[A.agent].x[1]; return level.horde ? c : Math.ceil(c / 6); };
+  // XP from a kill. A full bar is a skill point; the next bar is 1.2 times as long.
   A.onKill = e => {
-    A.ult = Math.min(A.ultCost(), A.ult + (e.d.boss ? 20 : 1) * A.mod.ultGain);
-    if (A.over > 0 && A.overHeal) player.hp = Math.min(player.maxHp, player.hp + A.overHeal);
+    A.ult = Math.min(A.ultCost(), A.ult + (e.d.boss ? 20 : 1));
+    if (A.leech) player.hp = Math.min(player.maxHp, player.hp + A.leech);
+    A.xp += Math.max(4, Math.sqrt(e.d.score || 10) * 3);
+    while (A.xp >= A.need) {
+      A.xp -= A.need; A.need = Math.round(A.need * 1.2); A.level++; A.sp++;
+      hud.feed(`LEVEL ${A.level}  ·  skill point: press L`, 'good');
+      audio.waveClear();
+    }
+  };
+
+  // Spend a skill point on a node of the tree: a skill slot (1 to 4) or a passive id. False when it cannot be bought.
+  A.buy = node => {
+    const skill = node >= 1 && node <= 4, have = skill ? A.rank[node] : A.pas[node] || 0, pas = PASSIVES.find(x => x[0] === node);
+    if (A.sp <= 0 || have >= MAXRANK || (!skill && !pas)) return false;
+    A.sp--;
+    if (skill) A.rank[node]++; else { A.pas[node] = have + 1; pas[3](); }
+    return true;
   };
 
   A.cast = slot => {
-    if (G.state !== 'playing' || player.dead) return false;
-    const [name, cost, fn] = A.def(slot);
-    if (slot === 'x') {
+    slot = { q: 1, e: 2, x: 4 }[slot] || +slot;   // the old letters still work for callers that use them
+    if (G.state !== 'playing' || player.dead || !A.def(slot)) return false;
+    const [name, cd, kind, p] = A.def(slot), rank = A.rank[slot];
+    if (slot === 4) {
       if (A.ult < A.ultCost()) { audio.empty(); return false; }
       A.ult = 0;
     } else {
       if (A.cd[slot] > 0) { audio.empty(); return false; }
-      A.cd[slot] = cost * A.cdMult * (fn === dash ? A.mod.dashCd : 1) * (1 - 0.08 * (A.lv[slot] - 1));   // each level recharges 8% faster
+      A.cd[slot] = cd * A.cdMult * (1 - 0.08 * rank);   // each rank recharges 8% faster
     }
-    fn();
-    // Mastery: an ability that does not simply last fires again a moment later (the ones that last, last longer instead).
-    if (A.lv[slot] >= 5 && !LASTING.has(fn)) later(1.3, () => { if (!player.dead) fn(); });
-    audio.ability(slot === 'x');
-    hud.feed(name.toUpperCase() + (A.lv[slot] > 1 ? '  LV ' + A.lv[slot] : ''), 'good');
+    PRIM[kind](p, 1 + 0.3 * rank, rank >= MAXRANK ? 1.25 : 1);
+    audio.ability(slot === 4);
+    hud.feed(name.toUpperCase(), 'good');
     return true;
   };
 
   A.update = dt => {
-    const p = player;
-    A.cd.q = Math.max(0, A.cd.q - dt); A.cd.e = Math.max(0, A.cd.e - dt);
-    A.over = Math.max(0, A.over - dt); A.iframes = Math.max(0, A.iframes - dt);
-    if (A.healT > 0) { A.healT -= dt; p.hp = Math.min(p.maxHp, p.hp + 20 * dt); }
+    const p = player, s = p.pos;
+    for (const k of [1, 2, 3]) A.cd[k] = Math.max(0, A.cd[k] - dt);
+    A.iframes = Math.max(0, A.iframes - dt);
+    if (A.regenT > 0) { A.regenT -= dt; p.hp = Math.min(p.maxHp, p.hp + A.regen * dt); }
+    const was = A.hidden > 0;
     A.hidden = Math.max(0, A.hidden - dt);
-    if (wasHidden && A.hidden <= 0 && A.lv.q >= 4 && A.agent === 'wraith') pulse(p.pos.x, p.pos.z, 6, 30, 2.5, 0x9a6aff);   // step out of the dark with a bang
-    wasHidden = A.hidden > 0;
+    if (was && A.hidden <= 0 && hideEnd) { pulse(s.x, s.z, hideEnd[0], hideEnd[1], hideEnd[2], DARK); hideEnd = null; }   // step out of the dark with a bang
+
+    // Auras: fold what is running into the multipliers the rest of the game reads.
+    A.speed = A.guard = A.boost = 1; A.over = A.leech = 0;
+    for (let i = A.auras.length - 1; i >= 0; i--) {
+      const a = A.auras[i];
+      a.t -= dt; a.tick -= dt;
+      if (a.t <= 0) { if (a.mesh) scene.remove(a.mesh); A.auras.splice(i, 1); continue; }
+      A.speed *= a.speed || 1; A.guard *= a.guard || 1; A.boost = Math.max(A.boost, a.boost || 1); A.leech += a.leech || 0;
+      if (a.rapid) A.over = Math.max(A.over, a.t);
+      if (a.heal) p.hp = Math.min(p.maxHp, p.hp + a.heal * dt);
+      if (a.mesh) { a.mesh.position.set(s.x, 0.06, s.z); a.mesh.scale.setScalar(a.r * (0.94 + Math.random() * 0.1)); }
+      if (a.r && a.tick <= 0) {
+        a.tick = 0.35;
+        around(s.x, s.z, a.r, e => { enemies.damage(e, a.dps * 0.35, {}); if (a.kind === 'shock' && !e.d.boss && !e.dead) e.stag = Math.max(e.stag || 0, 0.3); });
+      }
+    }
 
     if (A.lure) {   // the decoy beeps, then blows up in the crowd it gathered
       const l = A.lure;
       l.t -= dt; l.mesh.rotation.y += dt * 4;
-      if (l.drag && l.t <= 2 && !l.dragging) {   // level 4: haul them in for the last two seconds
-        l.dragging = true;
-        if (!A.pull) { const mesh = new THREE.Mesh(ICO, VOID); mesh.position.set(l.x, 1.2, l.z); scene.add(mesh); A.pull = { x: l.x, z: l.z, r: 10, t: 2, boom: 0, tick: 0, mesh }; }
-      }
-      if (l.t <= 0) {
-        scene.remove(l.mesh); A.lure = null;
-        G.explode(l.x, 0.8, l.z, l.r, l.blast, true);
-        if (l.twice) later(1, () => G.explode(l.x, 0.8, l.z, l.r + 1, l.blast * 0.7, true));
-      }
+      if (l.t <= 0) { scene.remove(l.mesh); A.lure = null; G.explode(l.x, 0.8, l.z, l.r, l.blast, true); }
     }
     if (A.pull) {
       const q = A.pull;
       q.t -= dt; q.tick -= dt;
       q.mesh.scale.setScalar(0.6 + Math.max(0, 3.5 - q.t) * 0.35); q.mesh.rotation.y += dt * 9;
-      around(q.x, q.z, q.r, e => { if (!e.inst && !e.d.boss) { const d = Math.hypot(q.x - e.pos.x, q.z - e.pos.z) || 1; e.vx += (q.x - e.pos.x) / d * 30 * dt; e.vz += (q.z - e.pos.z) / d * 30 * dt; } });   // zombies are pulled in their own update
-      if (q.grind && q.tick <= 0) { q.tick = 0.35; around(q.x, q.z, q.r * 0.4, e => enemies.damage(e, 40, {})); }
-      if (q.t <= 0) {
-        scene.remove(q.mesh); A.pull = null;
-        if (q.boom) G.explode(q.x, 1, q.z, 9, q.boom, true);
-        if (q.ring) for (let i = 0; i < 8; i++) { const a = i * 0.785, x = q.x + Math.cos(a) * 7, z = q.z + Math.sin(a) * 7; later(0.4, () => G.explode(x, 0.8, z, 5, 200, true)); }
-      }
+      around(q.x, q.z, q.r, e => { if (!e.inst && !e.d.boss) { const d = Math.hypot(q.x - e.pos.x, q.z - e.pos.z) || 1; e.vx += (q.x - e.pos.x) / d * 30 * dt; e.vz += (q.z - e.pos.z) / d * 30 * dt; } });   // the horde is pulled by its own update
+      if (q.grind && q.tick <= 0) { q.tick = 0.35; around(q.x, q.z, q.r * 0.4, e => enemies.damage(e, q.grind * 0.35, {})); }
+      if (q.t <= 0) { scene.remove(q.mesh); A.pull = null; if (q.boom) G.explode(q.x, 1, q.z, 9, q.boom, true); }
     }
-    if (A.stormT > 0) {   // lightning keeps striking random enemies nearby
-      const lv = A.lv.x, gap = lv >= 3 ? 0.1 : 0.15;
-      A.stormT -= dt; stormAcc += dt;
-      while (stormAcc >= gap) {
-        stormAcc -= gap;
-        const near = enemies.list.filter(e => !e.dead && e.dist < 18);
+
+    for (let i = A.storms.length - 1; i >= 0; i--) {
+      const st = A.storms[i];
+      st.t -= dt; st.acc += dt;
+      if (st.t <= 0) { A.storms.splice(i, 1); continue; }
+      if (st.follow) { st.x = s.x; st.z = s.z; }
+      while (st.acc >= st.gap) {
+        st.acc -= st.gap;
+        const near = enemies.list.filter(e => !e.dead && Math.hypot(e.pos.x - st.x, e.pos.z - st.z) < st.r);
         if (!near.length) break;
         const e = pick(near);
-        fx.tracer([e.pos.x + rand(-1, 1), Math.min(level.ceil, 18), e.pos.z + rand(-1, 1)], [e.pos.x, 0.5, e.pos.z], 0xbfe8ff);
-        G.explode(e.pos.x, 0.6, e.pos.z, 4, 220 * pow('x'), true);
-        if (lv >= 4 && A.zones.length < 40) zone(e.pos.x, e.pos.z, 2.5, 2, 20, 'shock');
+        fx.tracer([e.pos.x + rand(-1, 1), Math.min(level.ceil, 18), e.pos.z + rand(-1, 1)], [e.pos.x, 0.5, e.pos.z], st.color);
+        G.explode(e.pos.x, 0.6, e.pos.z, st.R, st.dmg, true);
+        if (st.freeze && !e.dead && !e.d.boss) { e.stag = Math.max(e.stag || 0, st.freeze); e.frozen = Math.max(e.frozen || 0, st.freeze); }
       }
     }
 
-    for (let i = A.orbs.length - 1; i >= 0; i--) {
-      const o = A.orbs[i];
-      o.t -= dt; o.tick -= dt;
-      o.x += o.vx * dt; o.z += o.vz * dt;
-      o.mesh.position.set(o.x, 1.3, o.z); o.mesh.rotation.y += dt * 7;
-      if (o.t <= 0 || level.blocked[level.cell(o.x, o.z)]) { scene.remove(o.mesh); A.orbs.splice(i, 1); pulse(o.x, o.z, 3, 30, 0.8, 0x8ad4ff); continue; }
-      if (o.tick > 0) continue;
-      o.tick = 0.2;
-      let n = 0;
-      around(o.x, o.z, o.r, e => {
-        if (n++ < 6) fx.tracer([o.x, 1.3, o.z], [e.pos.x, e.pos.y + e.d.h * 0.6, e.pos.z], 0xbfe8ff);
-        enemies.damage(e, o.dmg, {});
-      });
+    for (let i = A.drones.length - 1; i >= 0; i--) {
+      const d = A.drones[i];
+      d.t -= dt; d.cool -= dt; d.ang += dt * 1.6;
+      const x = s.x + Math.cos(d.ang) * 1.7, z = s.z + Math.sin(d.ang) * 1.7, y = s.y + 2.3 + Math.sin(d.ang * 3) * 0.15;
+      d.mesh.position.set(x, y, z); d.mesh.rotation.y = -d.ang;
+      if (d.t <= 0) { scene.remove(d.mesh); A.drones.splice(i, 1); continue; }
+      if (d.cool > 0) continue;
+      d.cool = d.rate;
+      let best = null, bd = 17;
+      around(x, z, 17, (e, dist) => { if (dist < bd) { bd = dist; best = e; } });
+      if (!best) continue;
+      const to = [best.pos.x, best.pos.y + best.d.h * 0.6, best.pos.z];
+      fx.tracer([x, y, z], to, 0xffe2a0);
+      audio.sentry({ x, z });
+      enemies.damage(best, d.dmg, { dx: to[0] - x, dz: to[2] - z, x: to[0], y: to[1], z: to[2] });
+    }
+
+    for (let i = A.bots.length - 1; i >= 0; i--) {
+      const b = A.bots[i];
+      b.t -= dt; b.cool -= dt; b.shot -= dt; b.seek -= dt;
+      if (b.t <= 0) { scene.remove(b.mesh); A.bots.splice(i, 1); fx.burst(b.x, 1, b.z, { n: 12, color: 0x555555, speed: 3, life: 0.5, size: 0.14 }); continue; }
+      if (b.seek <= 0 || !b.goal || b.goal.dead) {   // pick the nearest of the dead a few times a second
+        b.seek = 0.3; b.goal = null;
+        let bd = 40;
+        around(b.x, b.z, 40, (e, dist) => { if (dist < bd) { bd = dist; b.goal = e; } });
+      }
+      const g = b.goal, tx = g ? g.pos.x : s.x + 2, tz = g ? g.pos.z : s.z + 2, dx = tx - b.x, dz = tz - b.z, dist = Math.hypot(dx, dz) || 1;
+      if (dist > (g ? b.r * 0.6 : 2)) {
+        const pos = { x: b.x + dx / dist * b.speed * dt, y: 0, z: b.z + dz / dist * b.speed * dt };
+        level.resolve(pos, 0.5, 1.8);
+        b.x = pos.x; b.z = pos.z;
+      }
+      b.mesh.position.set(b.x, Math.abs(Math.sin(G.time * 9)) * 0.06, b.z); b.mesh.rotation.y = Math.atan2(dx, dz);
+      if (g && dist < b.r && b.cool <= 0) {   // a blow that lands on everything in reach
+        b.cool = 0.6;
+        around(b.x, b.z, b.r, e => enemies.damage(e, b.dmg, { dx: e.pos.x - b.x, dz: e.pos.z - b.z, boom: true }));
+        fx.burst(b.x, 1, b.z, { n: 8, color: STEEL, speed: 5, life: 0.3, size: 0.12, grav: 0 });
+        audio.thud({ x: b.x, z: b.z });
+      }
+      if (g && b.guns && b.shot <= 0 && dist < 24) {
+        b.shot = 0.2;
+        const to = [g.pos.x, g.pos.y + g.d.h * 0.6, g.pos.z];
+        fx.tracer([b.x, 2, b.z], to, 0xffe2a0);
+        enemies.damage(g, b.guns, { dx, dz, x: to[0], y: to[1], z: to[2] });
+      }
     }
 
     for (let i = A.queue.length - 1; i >= 0; i--) {
@@ -522,38 +646,38 @@ const abilities = (() => {
       z.t -= dt; z.tick -= dt;
       if (z.t <= 0) { scene.remove(z.mesh); A.zones.splice(i, 1); continue; }
       z.mesh.scale.setScalar(z.r * (0.92 + Math.random() * 0.12));
-      const col = z.kind === 'fire' ? (Math.random() < 0.5 ? 0xff7a1a : 0xffc03a) : z.kind === 'shock' ? 0x8ad4ff : 0xeaf6ff;
       if (Math.random() < dt * 9) {   // flames, frost or sparks standing in the zone
         const sx = z.x + rand(-z.r, z.r) * 0.7, sz = z.z + rand(-z.r, z.r) * 0.7;
         if (z.kind === 'fire') fx.sprite(Math.random() < 0.5 ? 'flame_03' : 'fire_01', sx, 0.7, sz, { size: 1.3, grow: 0.8, life: 0.55, rise: 1.6, add: true, color: 0xffb060 });
         else if (z.kind === 'shock') fx.sprite('spark_04', sx, 0.9, sz, { size: 1.5, life: 0.2, add: true, color: 0x9adcff });
-        else fx.sprite('star_06', sx, 0.6, sz, { size: 0.9, grow: 0.6, life: 0.5, rise: 0.5, add: true, color: 0xcfefff });
+        else fx.sprite('star_06', sx, 0.6, sz, { size: 0.9, grow: 0.6, life: 0.5, rise: 0.5, add: true, color: ZCOL[z.kind] });
       }
-      fx.burst(z.x + rand(-z.r, z.r) * 0.7, 0.1, z.z + rand(-z.r, z.r) * 0.7, { n: 1, color: col, speed: 0.8, life: 0.55, size: z.kind === 'fire' ? 0.2 : 0.1, grav: -3.5 });
+      if (z.heal && Math.hypot(s.x - z.x, s.z - z.z) < z.r) p.hp = Math.min(p.maxHp, p.hp + z.heal * dt);
       if (z.tick > 0) continue;
       z.tick = 0.35;   // act in ticks, not every frame
+      const holds = z.hold || z.kind === 'ice' || z.kind === 'rift';
       around(z.x, z.z, z.r, e => {
         if (z.dps) enemies.damage(e, z.dps * 0.35, {});
-        if (!e.d.boss && !e.dead && (z.kind !== 'fire' || z.hold)) e.stag = Math.max(e.stag, z.kind === 'shock' ? 0.5 : 0.28);   // shock stuns; ice and hot fire slow to a crawl
+        if (!e.d.boss && !e.dead && (holds || z.kind === 'shock')) e.stag = Math.max(e.stag || 0, z.kind === 'shock' ? 0.5 : 0.28);   // shock stuns; the holding kinds slow to a crawl
       });
     }
 
     for (let i = A.sentries.length - 1; i >= 0; i--) {
-      const s = A.sentries[i];
-      s.t -= dt; s.cool -= dt; s.rocketT -= dt;
-      if (s.t <= 0) { scene.remove(s.mesh); A.sentries.splice(i, 1); fx.burst(s.x, 0.6, s.z, { n: 10, color: 0x555555, speed: 3, life: 0.5, size: 0.12 }); continue; }
-      if (s.cool > 0) continue;
-      s.cool = 0.11;
+      const t = A.sentries[i];
+      t.t -= dt; t.cool -= dt; t.rocketT -= dt;
+      if (t.t <= 0) { scene.remove(t.mesh); A.sentries.splice(i, 1); fx.burst(t.x, 0.6, t.z, { n: 10, color: 0x555555, speed: 3, life: 0.5, size: 0.12 }); continue; }
+      if (t.cool > 0) continue;
+      t.cool = 0.11;
       let best = null, bd = 22;
-      around(s.x, s.z, 22, (e, d) => { if (d < bd) { bd = d; best = e; } });
+      around(t.x, t.z, 22, (e, d) => { if (d < bd) { bd = d; best = e; } });
       if (!best) continue;
-      const from = [s.x, 0.92, s.z], to = [best.pos.x, best.pos.y + best.d.h * 0.6, best.pos.z];
-      s.mesh.rotation.y = Math.atan2(to[0] - from[0], to[2] - from[2]);
+      const from = [t.x, 0.92, t.z], to = [best.pos.x, best.pos.y + best.d.h * 0.6, best.pos.z];
+      t.mesh.rotation.y = Math.atan2(to[0] - from[0], to[2] - from[2]);
       if (!level.los(from, to)) continue;
       fx.tracer(from, to, 0xffe2a0);
-      audio.sentry({ x: s.x, z: s.z });
-      if (s.rockets && s.rocketT <= 0 && bd > 5) { s.rocketT = 2.5; fx.tracer(from, to, 0xff8a2a); G.explode(to[0], 0.6, to[2], 4, 150, true); }
-      enemies.damage(best, s.dmg, { dx: to[0] - from[0], dz: to[2] - from[2], x: to[0], y: to[1], z: to[2] });
+      audio.sentry({ x: t.x, z: t.z });
+      if (t.rockets && t.rocketT <= 0 && bd > 5) { t.rocketT = 2.5; fx.tracer(from, to, 0xff8a2a); G.explode(to[0], 0.6, to[2], 4, 150, true); }
+      enemies.damage(best, t.dmg, { dx: to[0] - from[0], dz: to[2] - from[2], x: to[0], y: to[1], z: to[2] });
     }
   };
 

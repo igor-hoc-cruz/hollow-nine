@@ -15,10 +15,10 @@
     rain: { amb: 0.7, sun: 0.45, fog: 1.9, torch: 1.4, bg: 0x4a545c, rain: 1, speed: 0.92, ring: [26, 48], fire: 0.5 },
     storm: { amb: 0.4, sun: 0.2, fog: 2.3, torch: 2.2, bg: 0x161b21, rain: 2, lightning: true, speed: 1.15, ring: [22, 42], fire: 0.5 },
   };
-  let ready = null;   // resolves once the model pack has loaded or failed
+  let ready = null, kiosk = null;   // kiosk: the trader's stall, moved to level.shop at the start of every run   // resolves once the model pack has loaded or failed
   // In a co-op room the host's choices (map, difficulty, weather) rule the run for everyone; alone, the settings do.
   const cfg = () => net.cfg || G.settings;
-  let renderer, scene, camera, ambient, sun, last = 0, menuT = 0, choices = [], fpsN = 0, fpsT = 0;
+  let renderer, scene, camera, ambient, sun, last = 0, menuT = 0, fpsN = 0, fpsT = 0;
   const mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2 };   // last pointer position, for free-mouse mode
 
   // Enemy counts per wave (scaled by difficulty). Wave 4 brings the Brood Mother, the last one the Warden.
@@ -33,7 +33,8 @@
     { warden: 1, husk: 3, crawler: 4, spitter: 2 },
   ];
   // Horde mode (The Depot): zombies per wave, and how many may be alive at once for each graphics quality.
-  const HORDE = [200, 350, 500, 700, 900, 1100, 1300, 1500];
+  // The first horde wave has HORDE_N of the dead; every wave after it has 1.2 times the one before.
+  const HORDE_N = 150, HORDE_WAVES = 8;
   const HORDE_CAP = { low: 400, medium: 800, high: 1200 };
   const HORDE_BOSS = { 2: 'butcher', 4: 'hive', 6: 'shepherd', 8: 'titan' };   // a boss every second wave
   const RUSH = ['butcher', 'hive', 'shepherd', 'titan'];                        // boss rush order; endless cycles through them
@@ -56,13 +57,9 @@
     { id: 'pockets', name: 'Deep Pockets', desc: '+50% reserve ammo', cost: 200 },
     { id: 'shotgun', name: 'Head Start', desc: 'Begin with the GRAVEDIGGER', cost: 250 },
     { id: 'rifle', name: 'Marksman', desc: 'Begin with the NEEDLE', cost: 300 },
-    { id: 'study', name: 'Quick Study', desc: 'Abilities recharge 20% faster', cost: 350 },
+    { id: 'study', name: 'Quick Study', desc: 'Skills recharge 20% faster', cost: 350 },
     { id: 'arc', name: 'Spark', desc: 'Begin with the ARCLIGHT', cost: 500 },
     { id: 'wind', name: 'Second Wind', desc: 'Once per run, survive a killing blow', cost: 600 },
-    // Training: skill levels that carry into every run.
-    { id: 'trainQ', name: 'Drilled: Q', desc: 'Your Q ability starts every run at level 2', cost: 400 },
-    { id: 'trainE', name: 'Drilled: E', desc: 'Your E ability starts every run at level 2', cost: 400 },
-    { id: 'trainX', name: 'Drilled: X', desc: 'Your ultimate starts every run at level 2', cost: 500 },
   ];
 
   // Daily challenge: two of these, chosen by the date; a daily run pays double credits.
@@ -90,53 +87,20 @@
   };
   G.totalWaves = WAVES.length;
 
-  const UPGRADES = [
-    { name: 'Hollow Points', desc: '+20% damage with every weapon', apply() { G.mods.dmg *= 1.2; } },
-    { name: 'Extended Mags', desc: '+30% magazine size', apply() { G.mods.mag *= 1.3; } },
-    { name: 'Quick Hands', desc: 'Reload 25% faster', apply() { G.mods.reload *= 0.75; } },
-    { name: 'Adrenal Graft', desc: '+25 max health, fully healed', apply() { player.maxHp += 25; player.hp = player.maxHp; } },
-    { name: 'Plate Carrier', desc: '+50 max armour, armour refilled', apply() { player.maxArmor += 50; player.armor = player.maxArmor; } },
-    { name: 'Bandolier', desc: '+1 grenade slot, grenades refilled', apply() { weapons.maxGrenades++; weapons.grenades = weapons.maxGrenades; } },
-    { name: 'Runner', desc: 'Move 12% faster', apply() { G.mods.speed *= 1.12; } },
-    { name: 'Steady Aim', desc: '30% less spread and recoil', apply() { G.mods.spread *= 0.7; } },
-    { name: 'Scavenger', desc: 'Pickups give 50% more, enemies drop more', apply() { G.mods.loot *= 1.5; } },
-    { name: 'Field Surgery', desc: 'Heal 70 health and fill all ammo now', apply() { player.hp = Math.min(player.maxHp, player.hp + 70); pickups.fillAmmo(); } },
-    { name: 'Brawler', desc: 'Your shove hits twice as hard', apply() { G.mods.melee *= 2; } },
-    // Weapon cards are only offered once you own the weapon (need).
-    { name: 'Hair Trigger', desc: 'PILOT: +40% damage and faster fire', need: 'pistol', apply() { const d = weapons.DEFS.pistol; d.dmg *= 1.4; d.rpm *= 1.25; } },
-    { name: 'Drum Magazine', desc: 'RATTLE: +50% magazine', need: 'smg', apply() { const d = weapons.DEFS.smg; d.mag = Math.round(d.mag * 1.5); } },
-    { name: 'Tight Choke', desc: 'GRAVEDIGGER: 35% tighter spread, longer reach', need: 'shotgun', apply() { const d = weapons.DEFS.shotgun; d.spread *= 0.65; d.range *= 1.4; } },
-    { name: 'Match Barrel', desc: 'NEEDLE: +40% damage', need: 'rifle', apply() { weapons.DEFS.rifle.dmg *= 1.4; } },
-    { name: 'Overcharge', desc: 'ARCLIGHT: the bolt jumps to 2 more targets', need: 'arc', apply() { weapons.DEFS.arc.chains += 2; } },
-    // Ability cards are only offered to the agent they belong to (agent).
-    { name: 'Blink Coil', desc: 'SURGE: Dash recharges twice as fast', agent: 'surge', apply() { abilities.mod.dashCd *= 0.5; } },
-    { name: 'Aftershock', desc: 'SURGE: Shockwave reaches 50% further and stuns longer', agent: 'surge', apply() { abilities.mod.shock *= 1.5; } },
-    { name: 'Long Burn', desc: 'CINDER: fire lasts twice as long', agent: 'cinder', apply() { abilities.mod.fireT *= 2; } },
-    { name: 'White Heat', desc: 'CINDER: fire burns 60% hotter', agent: 'cinder', apply() { abilities.mod.fireDps *= 1.6; } },
-    { name: 'Twin Sentries', desc: 'BULWARK: Sentry deploys one more gun', agent: 'bulwark', apply() { abilities.mod.sentries++; } },
-    { name: 'Triage', desc: 'BULWARK: Field Dressing heals twice as much', agent: 'bulwark', apply() { abilities.mod.heal *= 2; } },
-    { name: 'Long Fade', desc: 'WRAITH: Vanish lasts 3 seconds longer', agent: 'wraith', apply() { abilities.mod.vanish += 3; } },
-    { name: 'Loud Decoy', desc: 'WRAITH: Decoy lasts longer and blows harder', agent: 'wraith', apply() { abilities.mod.decoy *= 1.5; } },
-    { name: 'Deep Freeze', desc: 'TEMPEST: Flash Freeze holds 2 seconds longer', agent: 'tempest', apply() { abilities.mod.freeze += 2; } },
-    { name: 'Forked', desc: 'TEMPEST: Chain Lightning hits twice as many', agent: 'tempest', apply() { abilities.mod.chain *= 2; } },
-    { name: 'Adrenaline', desc: 'Your ultimate charges 30% faster', apply() { abilities.mod.ultGain *= 1.3; } },
+  // The trader's supplies (the weapon lines come from weapons.TIERS). Money comes from kills.
+  const SUPPLIES = [
+    { id: 'ammo', name: 'Ammunition', desc: 'Every weapon and grenade filled', cost: 150 },
+    { id: 'med', name: 'Medkit', desc: '+60 health', cost: 200 },
+    { id: 'armor', name: 'Armour plate', desc: '+50 armour', cost: 250 },
+    { id: 'mines', name: '3 mines', desc: 'T to place', cost: 300 },
+    { id: 'bars', name: '3 barricades', desc: 'H to build', cost: 250 },
+    { id: 'turret', name: 'Turret', desc: 'Y to place, lasts a minute', cost: 600 },
+    { id: 'turretUp', name: 'Turret upgrade', desc: 'Harder hits, longer life, then rockets', cost: 800 },
+    { id: 'repair', name: 'Repair the walls', desc: 'Every fence and wall segment rebuilt', cost: 500, wall: true },
+    { id: 'service', name: 'Service the vehicles', desc: 'Fuel and repairs', cost: 300, cars: true },
   ];
-
-  // Between waves, points (earned with score) buy crowd weapons and supplies. Keys 4 to 8, or click.
-  const SHOP = [
-    { id: 'flamer', name: 'SCORCH flamethrower', cost: 1500 },
-    { id: 'minigun', name: 'HAILSTORM minigun', cost: 2500 },
-    { id: 'launcher', name: 'KNOCKER rocket launcher', cost: 3500 },
-    { id: 'mines', name: '3 mines (T to place)', cost: 600 },
-    { id: 'ammo', name: 'Full ammo and grenades', cost: 400 },
-    { id: 'bars', name: '3 barricades (H to build)', cost: 500 },
-    { id: 'turret', name: 'Turret, 60 s (Y to place)', cost: 1200 },
-    { id: 'repair', name: 'Repair the walls', cost: 800, wall: true },       // only where there is a wall or a base
-    { id: 'service', name: 'Refuel and repair vehicles', cost: 400, cars: true },
-    { id: 'turretUp', name: 'Turret upgrade', cost: 800 },                     // up to three: harder hits, longer life, rockets
-  ];
-  const SHOP_KEYS = ['Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal', 'BracketLeft'];
-  const KEY_LABEL = { Minus: '-', Equal: '=', BracketLeft: '[' };
+  const TRADER = 50;   // seconds the trader stays open between waves
+  const WKEYS = ['Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];   // the eight weapon lines
   // An item the shop does not sell here, or that is used up.
   const unsold = it => (it.wall && !level.wallCells.length) || (it.cars && !vehicle.cars.length) || (it.id === 'turretUp' && G.build.turretLv >= 3);
 
@@ -173,7 +137,7 @@
     // Under a roof there is no rain: rain and storm become a power cut there.
     const out = level.open, pickWx = WX[cfg().weather] || WX.clear, w = !out && pickWx.rain ? WX.night : pickWx;
     G.wx = { speed: w.speed, fire: w.fire, ring: w.ring, rain: out ? w.rain || 0 : 0, lightning: out && !!w.lightning };
-    G.ambientBase = t.amb * w.amb; sun.intensity = sunBase = t.sun * w.sun;
+    G.ambientBase = t.amb * w.amb * 0.7; sun.intensity = sunBase = t.sun * w.sun * 0.85;   // a darker, harsher world
     player.spot.userData.base = t.torch * w.torch;
     scene.background.set(out && w.bg !== undefined ? w.bg : t.bg);
     if (!out && w !== WX.clear) scene.background.multiplyScalar(w.amb);
@@ -184,18 +148,13 @@
   function menuInfo() {
     const sv = load(), rec = (sv.records || {})[G.settings.map + '/' + G.settings.difficulty], d = dailyFor(today());
     $('best').textContent = (rec ? `Record here: score ${rec.score}, wave ${rec.wave}` : 'No record here yet') + `  ·  Credits ${sv.credits || 0}`;
-    const agent = abilities.AGENTS[G.settings.agent] ? G.settings.agent : 'surge', lo = Object.assign({ q: 0, e: 0 }, (G.settings.loadout || {})[agent]);
-    $('agent-info').textContent = abilities.AGENTS[agent].blurb;
-    for (const k of ['q', 'e']) {   // the two choices this agent has for the slot
-      const sel = $('sel-' + k);
-      sel.textContent = '';
-      [abilities.AGENTS[agent][k], abilities.ALT[agent][k]].forEach((d, i) => {
-        const o = document.createElement('option');
-        o.value = i; o.textContent = d[0];
-        sel.appendChild(o);
-      });
-      sel.value = lo[k];
-    }
+    // Operator and subclass: the subclass list follows the operator; the tip lists the four skills.
+    const ops = abilities.OPS, op = ops[G.settings.op] ? G.settings.op : 'pyro', subs = ops[op].subs, sel = $('sel-sub');
+    const sub = subs[(G.settings.subs || {})[op]] ? G.settings.subs[op] : Object.keys(subs)[0];
+    sel.textContent = '';
+    for (const k in subs) { const o = document.createElement('option'); o.value = k; o.textContent = subs[k].name; sel.appendChild(o); }
+    sel.value = sub;
+    $('agent-info').textContent = `${ops[op].name}, ${subs[sub].name}: ${subs[sub].blurb}   ` + subs[sub].skills.map((r, i) => `[${i + 1}] ${r[0]}: ${abilities.describe(r)}`).join('   ');
     $('daily-info').textContent = `Today: ${d.names} (${d.desc}). Double credits.` + ((sv.daily || {})[d.date] ? `  Best today ${sv.daily[d.date]}.` : '');
     $('btn-armoury').textContent = `ARMOURY (${sv.credits || 0})`;
   }
@@ -278,7 +237,7 @@
     if (net.on) player.pos.x += (net.me - 1) * 1.4;   // co-op: side by side, not inside each other
     const want = S.rules || 'standard';
     G.rules = !level.horde || (level.wallZ && want !== 'endless') || (MISSIONS[want] && !level.big) ? 'standard' : want;
-    G.totalWaves = !level.horde ? WAVES.length : G.rules === 'endless' ? Infinity : G.rules === 'bossrush' ? RUSH.length : MISSIONS[G.rules] ? 1 : HORDE.length;
+    G.totalWaves = !level.horde ? WAVES.length : G.rules === 'endless' ? Infinity : G.rules === 'bossrush' ? RUSH.length : MISSIONS[G.rules] ? 1 : HORDE_WAVES;
     G.mission = null; G.missionLine = '';
     G.points = 0;
     G.build = { bars: 0, turrets: 0, turretLv: 0 };   // barricades and turrets waiting to be placed; turret upgrades bought
@@ -286,29 +245,25 @@
 
     // Agent, permanent unlocks, horde supplies and the daily challenge shape the run.
     const un = load().unlocks || {}, d = G.daily = S.daily ? dailyFor(today()) : null;
-    abilities.agent = abilities.AGENTS[G.settings.agent] ? G.settings.agent : 'surge';
+    abilities.choose(G.settings.op, (G.settings.subs || {})[G.settings.op]);
     abilities.cdMult = un.study ? 0.8 : 1;
-    abilities.pick = Object.assign({ q: 0, e: 0 }, (G.settings.loadout || {})[abilities.agent]);   // which Q and E this agent brings
-    for (const k of ['q', 'e', 'x']) if (un['train' + k.toUpperCase()]) abilities.lv[k] = 2;
     G.perks = { secondWind: !!un.wind };
     if (un.skin) player.maxHp += 25;
     if (d && d.maxHp) player.maxHp = d.maxHp;
     player.hp = player.maxHp;
     if (level.horde) player.armor = 50;
-    if (level.wallZ) { weapons.inv.rifle.owned = true; G.build.bars = 2; }   // the wall is a long-range fight
-    const ammo = (un.pockets ? 1.5 : 1) * (level.horde ? 5 : 1) * (d ? d.ammo : 1);
-    for (const k of weapons.ORDER) {
-      const w = weapons.DEFS[k];
-      if (un[k]) weapons.inv[k].owned = true;
-      if (w.max === Infinity) continue;
-      w.max = Math.round(w.max * ammo); w.reserve = Math.round(w.reserve * ammo);
-      weapons.inv[k].reserve = w.reserve;
-    }
+    G.mods.ammo = (un.pockets ? 1.5 : 1) * (level.horde ? 5 : 1) * (d ? d.ammo : 1);   // how deep the pockets are
+    for (const k of weapons.ORDER) { if (un[k]) weapons.give(k); weapons.stock(k); }
+    if (level.wallZ) { weapons.give('rifle'); G.build.bars = 2; }   // the wall is a long-range fight
+    weapons.select('pistol');
+    // The trader: a walk away on the huge maps, beside the start everywhere else.
+    level.shop = level.big ? farSpot(28, 46) : level.center(level.nearestFree(level.cell(level.start.x + 5, level.start.z + 3)));
+    kiosk.position.set(level.shop.x, 0, level.shop.z);
     if (d) { G.mods.loot *= d.loot; G.mods.melee *= d.melee; }
 
     setState('playing');
     if (MISSIONS[G.rules]) hud.banner('SITE HOLLOW-9', `${level.name}. ${MISSIONS[G.rules].title}.`);
-    else hud.banner('SITE HOLLOW-9', level.wallZ ? `${level.name}. They come from the north. Do not let them through. ${G.totalWaves} waves.` : level.horde ? `${level.name}. ${G.totalWaves} waves of the dead. Q, E and X are your abilities.` : `${level.name}. ${G.totalWaves} waves. Something is in the vents.`);
+    else hud.banner('SITE HOLLOW-9', level.wallZ ? `${level.name}. They come from the north. Do not let them through. ${G.totalWaves} waves.` : level.horde ? `${level.name}. ${G.totalWaves} waves of the dead. Keys 1 to 4 are your skills, L is your skill tree.` : `${level.name}. ${G.totalWaves} waves. Something is in the vents.`);
   }
 
   // Pays credits for the run and keeps the record for this map and difficulty. Scripted test runs save nothing.
@@ -366,16 +321,14 @@
     if (!G.noLock && document.pointerLockElement !== canvas) hud.banner('THE HOST STARTED THE RUN', 'Click in the game to take the mouse.');
   };
   G.onWave = m => {
-    if (G.state === 'upgrade') pickUpgrade(0);   // out of time: the first card
     G.wave.n = m.n;
     if (m.n > 1) pickups.refill();
     waveBanner(m.n, m.boss, m.left);
   };
   G.onClear = n => {
     G.stats.score += 500 * n;
-    abilities.sp++;
     audio.waveClear();
-    offerUpgrades();
+    trader();
   };
   // The host is gone: whoever is still standing carries on alone, with the horde as it was.
   G.hostLeft = () => {
@@ -444,7 +397,7 @@
   G.onKill = (e, head) => {
     if (net.by) return net.credit(e, head);   // co-op host: a guest's kill; it is scored on that guest's PC
     const s = G.stats, pts = Math.round(e.d.score * (head ? 1.5 : 1));
-    s.kills++; s.score += pts; G.points += pts;
+    s.kills++; s.score += pts; G.points += Math.round((3 + e.d.score * 0.3) * G.mods.cash * (head ? 1.25 : 1));
     if (head) s.heads++;
     abilities.onKill(e);
     if (e.inst) {   // horde: no line per kill, and drops are rare because there are so many bodies
@@ -465,15 +418,18 @@
     audio.waveStart();
   }
 
+  // How strong the dead are on wave n: it climbs from 1 to 5 over the first twenty waves and stays there.
+  const strength = n => 1 + 4 * Math.pow(Math.min(1, (n - 1) / 19), 1.3);
+
   function nextWave() {
-    if (G.state === 'upgrade') pickUpgrade(0);   // co-op: the wave did not wait any longer for this player's card
+    G.wave.str = strength(G.wave.n + 1);
     if (level.horde) {
       const w = G.wave;
       w.n++; w.queue = []; w.spawnT = 1; w.t = 0; w.blackAt = 0; w.acc = 0;
       w.eventAt = w.n >= 2 ? rand(10, 25) : 0;   // from wave 2 on, one event per wave
       if (MISSIONS[G.rules]) return startMission();
       // Past the eighth wave (endless) the horde keeps growing and every wave brings a boss.
-      w.left = Math.round((HORDE[w.n - 1] || 1500 + (w.n - 8) * 150) * (level.wallZ ? 0.6 : 1) * G.diff.count * (G.daily ? G.daily.count : 1));
+      w.left = Math.round(HORDE_N * Math.pow(1.2, w.n - 1) * (level.wallZ ? 0.6 : 1) * G.diff.count * (G.daily ? G.daily.count : 1));
       w.boss = HORDE_BOSS[w.n] || (w.n > 8 && !level.wallZ ? RUSH[w.n % 4] : null);
       if (G.rules === 'bossrush') { w.left = 60 * w.n; w.boss = RUSH[w.n - 1]; }
       if (level.wallZ || G.rules === 'bossrush' || net.on) w.eventAt = 0;   // the wall, or the boss, is the only objective there; co-op has no events yet
@@ -499,84 +455,88 @@
     audio.waveStart();
   }
 
-  function offerUpgrades() {
-    choices = UPGRADES.filter(u => (!u.need || weapons.inv[u.need].owned) && (!u.agent || u.agent === abilities.agent)).sort(() => Math.random() - 0.5).slice(0, 3);
-    shopView(); skillView();
-    const box = $('cards');
-    box.textContent = '';
-    choices.forEach((u, i) => {
-      const b = document.createElement('button');
-      b.className = 'card';
-      for (const [tag, text] of [['kbd', String(i + 1)], ['b', u.name], ['span', u.desc]]) {
-        const el = document.createElement(tag);
-        el.textContent = text;
-        b.appendChild(el);
-      }
-      b.addEventListener('click', () => pickUpgrade(i));
-      box.appendChild(b);
-    });
-    setState('upgrade');
-  }
-
-  // The skills row: spend skill points to level the agent's three abilities. Keys Q, E and X, or click.
-  function skillView() {
-    const box = $('skills'), ab = abilities;
-    box.textContent = '';
-    $('sp').textContent = `${ab.sp} skill point${ab.sp === 1 ? '' : 's'}`;
-    for (const k of ['q', 'e', 'x']) {
-      const next = ab.nextPerk(k), b = document.createElement('button');
-      b.className = 'card' + (next ? '' : ' owned');
-      b.disabled = !next || ab.sp <= 0;
-      for (const [tag, text] of [['kbd', k.toUpperCase()], ['b', `${ab.def(k)[0]}  ·  level ${ab.lv[k]}`], ['span', next ? 'Next level: ' + next : 'At its top level']]) {
-        const el = document.createElement(tag);
-        el.textContent = text;
-        b.appendChild(el);
-      }
-      b.addEventListener('click', () => levelUp(k));
-      box.appendChild(b);
+  // A wave is over: the trader opens for a while, then the next wave comes. Enter calls it sooner.
+  function trader() {
+    const w = G.wave;
+    if (!net.running) w.breakT = TRADER;   // co-op: the host keeps the clock
+    hud.banner('WAVE CLEARED', `The trader ($$$ on the map) is open for ${TRADER} seconds. Enter: next wave.`);
+    // Some maps want a power switch thrown before the next wave comes.
+    const o = level.objectives.find(x => x.after === w.n);
+    if (o && level.switches[o.sw] && !level.switches[o.sw].done) {
+      G.objective = o;
+      level.switches[o.sw].beacon.visible = true;
+      hud.banner('OBJECTIVE', o.text);
     }
   }
+  // The trader sells between waves, and at any time during a mission.
+  const shopOpen = () => G.wave.breakT > 0 || !!G.mission || !!G.objective;
+  const nearShop = () => level.shop && Math.hypot(level.shop.x - player.pos.x, level.shop.z - player.pos.z) < 4;
 
-  function levelUp(k) {
-    if (G.state !== 'upgrade' || !abilities.levelUp(k)) return;
-    audio.pickup();
-    skillView();
+  // One row of a screen: a button with a title, a line of text and a price or state on the right.
+  function row(box, title, text, right, off, done, act) {
+    const b = document.createElement('button');
+    b.className = 'card' + (done ? ' owned' : '');
+    b.disabled = off;
+    for (const [tag, t] of [['b', title], ['span', text], ['i', right]]) { const el = document.createElement(tag); el.textContent = t; b.appendChild(el); }
+    b.addEventListener('click', act);
+    box.appendChild(b);
   }
+  // Leaves the game for one of the screens that needs the mouse; closeScreen comes back.
+  function openScreen(state, draw) {
+    if (G.state !== 'playing' || player.dead) return;
+    draw();
+    setState(state);
+    if (document.exitPointerLock) document.exitPointerLock();
+  }
+  function closeScreen() { setState('playing'); lock(); }
 
   function shopView() {
-    const box = $('shop');
+    const box = $('trade-list'), w = weapons;
     box.textContent = '';
-    $('points').textContent = `${Math.floor(G.points)} points`;
-    SHOP.forEach((it, i) => {
-      if (unsold(it)) return;
-      const owned = weapons.inv[it.id] && weapons.inv[it.id].owned, b = document.createElement('button');
-      b.className = 'card' + (owned ? ' owned' : '');
-      b.disabled = owned || G.points < it.cost;
-      for (const [tag, text] of [['kbd', KEY_LABEL[SHOP_KEYS[i]] || SHOP_KEYS[i].replace('Digit', '')], ['b', it.id === 'turretUp' ? `${it.name} ${G.build.turretLv + 1} of 3` : it.name], ['span', owned ? 'OWNED' : it.cost + ' points']]) {
-        const el = document.createElement(tag);
-        el.textContent = text;
-        b.appendChild(el);
-      }
-      b.addEventListener('click', () => buy(i));
-      box.appendChild(b);
-    });
+    $('cash').textContent = `$ ${Math.floor(G.points)}`;
+    for (const k of w.ORDER) {
+      const t = w.inv[k].tier, next = w.TIERS[k][t], cost = w.price(k);
+      if (!next) { row(box, w.DEFS[k].name, 'The best of its line', 'MAX', true, true, () => {}); continue; }
+      row(box, (t ? w.DEFS[k].name + '  →  ' : '') + next[0], next[2] + (t ? '. Replaces your ' + w.DEFS[k].name : ''), '$ ' + cost, G.points < cost, false, () => buy(k));
+    }
+    for (const it of SUPPLIES) if (!unsold(it)) row(box, it.id === 'turretUp' ? `${it.name} ${G.build.turretLv + 1} of 3` : it.name, it.desc, '$ ' + it.cost, G.points < it.cost, false, () => buy(it.id));
   }
 
-  function buy(i) {
-    const it = SHOP[i], w = weapons;
-    if (G.state !== 'upgrade' || !it || G.points < it.cost || (w.inv[it.id] && w.inv[it.id].owned) || unsold(it)) return;
-    G.points -= it.cost;
-    if (it.id === 'service') vehicle.service();
-    else if (it.id === 'turretUp') G.build.turretLv++;
-    else if (it.id === 'bars') G.build.bars += 3;
-    else if (it.id === 'turret') G.build.turrets++;
-    else if (it.id === 'repair') level.repairWall();
-    else if (it.id === 'mines') w.mines = Math.min(w.maxMines, w.mines + 3);
-    else if (it.id === 'ammo') { pickups.fillAmmo(); w.grenades = w.maxGrenades; }
-    else w.give(it.id);
+  // Buy a weapon line's next step, or a supply. Works from the trader screen (and from the test hook).
+  function buy(id) {
+    const w = weapons, it = SUPPLIES.find(x => x.id === id), cost = it ? it.cost : w.inv[id] ? w.price(id) : null;
+    if (cost === null || G.points < cost || (it && unsold(it))) return false;
+    G.points -= cost;
+    if (!it) { w.upgrade(id); hud.banner(w.DEFS[id].name, w.TIERS[id][w.inv[id].tier - 1][2]); }
+    else if (id === 'service') vehicle.service();
+    else if (id === 'turretUp') G.build.turretLv++;
+    else if (id === 'bars') G.build.bars += 3;
+    else if (id === 'turret') G.build.turrets++;
+    else if (id === 'repair') level.repairWall();
+    else if (id === 'mines') w.mines = Math.min(w.maxMines, w.mines + 3);
+    else if (id === 'med') player.hp = Math.min(player.maxHp, player.hp + 60);
+    else if (id === 'armor') player.armor = Math.min(player.maxArmor, player.armor + 50);
+    else { pickups.fillAmmo(); w.grenades = w.maxGrenades; }
     audio.pickup();
-    shopView();
+    if (G.state === 'trader') shopView();
+    return true;
   }
+
+  // The skill tree: the four skills (three ranks each) and six passive branches.
+  function treeView() {
+    const box = $('tree-list'), ab = abilities, pips = n => '●'.repeat(n) + '○'.repeat(ab.MAXRANK - n);
+    box.textContent = '';
+    $('tree-head').textContent = `${ab.OPS[ab.op].name}, ${ab.OPS[ab.op].subs[ab.sub].name}  ·  level ${ab.level}  ·  ${Math.floor(ab.xp)} / ${ab.need} XP  ·  ${ab.sp} skill point${ab.sp === 1 ? '' : 's'}`;
+    ab.skills().forEach((r, i) => {
+      const n = ab.rank[i + 1];
+      row(box, `[${i + 1}] ${r[0]}  ${pips(n)}`, abilities.describe(r) + '. Each rank: +30% power' + (i < 3 ? ', 8% faster' : '') + '; the third adds reach.', n >= ab.MAXRANK ? 'MAX' : 'RANK UP', ab.sp <= 0 || n >= ab.MAXRANK, n >= ab.MAXRANK, () => spend(i + 1));
+    });
+    for (const [id, name, text] of ab.PASSIVES) {
+      const n = ab.pas[id] || 0;
+      row(box, `${name}  ${pips(n)}`, text + ' per rank', n >= ab.MAXRANK ? 'MAX' : 'RANK UP', ab.sp <= 0 || n >= ab.MAXRANK, n >= ab.MAXRANK, () => spend(id));
+    }
+  }
+  function spend(node) { if (abilities.buy(node)) { audio.pickup(); if (G.state === 'tree') treeView(); return true; } return false; }
 
   // H: a barricade two metres ahead. Y: a turret at your feet. Both come from the shop or from events.
   function build(kind) {
@@ -587,26 +547,12 @@
     if (b.bars > 0 && cell !== level.cell(p.pos.x, p.pos.z) && level.addBarricade(cell, 350)) { b.bars--; audio.clang(p.pos); }
   }
 
-  function pickUpgrade(i) {
-    if (G.state !== 'upgrade' || !choices[i]) return;
-    choices[i].apply();
-    hud.feed('UPGRADE  ' + choices[i].name, 'good');
-    audio.ui();
-    choices = [];
-    if (net.running) net.picked(); else G.wave.breakT = 4;   // co-op: the host starts the wave once everyone has picked
-    setState('playing');
-    lock();
-    // Some maps want a power switch thrown before the next wave comes.
-    const o = level.objectives.find(x => x.after === G.wave.n);
-    if (o && level.switches[o.sw] && !level.switches[o.sw].done) {
-      G.objective = o;
-      level.switches[o.sw].beacon.visible = true;
-      hud.banner('OBJECTIVE', o.text);
-    }
-  }
-
   // E: throw the objective's switch when standing next to it. Returns false when there is nothing to use.
   function interact() {
+    if (nearShop()) {   // the trader
+      if (shopOpen()) openScreen('trader', shopView); else hud.feed('THE TRADER OPENS BETWEEN WAVES', 'head');
+      return true;
+    }
     const o = G.objective, sw = o && level.switches[o.sw];
     if (!sw || Math.hypot(sw.x - player.pos.x, sw.z - player.pos.z) > 2.4) return false;
     level.useSwitch(o.sw, o.door);
@@ -647,13 +593,11 @@
       w.acc = Math.min(w.acc, 3);
       if (w.left <= 0 && enemies.alive() === 0) {
         G.stats.score += 500 * w.n;
-        abilities.sp++;   // a skill point for every wave survived
         audio.waveClear();
         events.clear();
         if (w.n >= G.totalWaves && (!level.exit || G.rules === 'bossrush' || net.on)) win();   // co-op ends on the last kill, without the run to the exit
         else if (w.n >= G.totalWaves) { w.escape = true; w.acc = 0; events.start('escape'); }   // the last wave ends with a run for the exit
-        else if (net.host) { net.clear(w.n); w.breakT = 40; offerUpgrades(); }   // co-op: everyone picks a card; the wave starts once all have, or after 40 s
-        else offerUpgrades();
+        else { if (net.host) { net.clear(w.n); w.breakT = TRADER; } trader(); }
       }
       return;
     }
@@ -675,9 +619,8 @@
       }
     } else if (enemies.alive() === 0) {
       G.stats.score += 250 * w.n;
-      abilities.sp++;
       audio.waveClear();
-      if (w.n >= G.totalWaves) win(); else offerUpgrades();
+      if (w.n >= G.totalWaves) win(); else trader();
     }
   }
 
@@ -695,7 +638,7 @@
       }
     }
     // A co-op run never stops for one player's pause menu or card.
-    const run = G.state === 'playing' || (net.running && (G.state === 'paused' || G.state === 'upgrade'));
+    const run = G.state === 'playing' || (net.running && ['paused', 'trader', 'tree'].includes(G.state));
     if (run || G.state === 'dead') {
       G.time += dt;
       if (G.state === 'playing') G.stats.time += dt;
@@ -757,23 +700,23 @@
     const inp = G.input;
     addEventListener('keydown', e => {
       if (e.repeat) return;
-      if (G.state === 'upgrade' && /^Digit[123]$/.test(e.code)) { pickUpgrade(+e.code[5] - 1); return; }
-      if (G.state === 'upgrade' && SHOP_KEYS.includes(e.code)) { buy(SHOP_KEYS.indexOf(e.code)); return; }
-      if (G.state === 'upgrade' && ['KeyQ', 'KeyE', 'KeyX'].includes(e.code)) { levelUp(e.code[3].toLowerCase()); return; }
+      if ((G.state === 'trader' || G.state === 'tree') && ['Escape', 'KeyL', 'KeyE'].includes(e.code)) { closeScreen(); return; }
       if (G.state === 'paused' && G.noLock && (e.code === 'Escape' || e.code === 'KeyP')) { setState('playing'); return; }
       if (G.state !== 'playing') return;
       inp.keys[e.code] = true;
       if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
-      if (/^Digit[1-8]$/.test(e.code)) weapons.select(weapons.ORDER[+e.code[5] - 1]);
+      if (/^Digit[1-4]$/.test(e.code)) abilities.cast(+e.code[5]);   // the four skills
+      else if (WKEYS.includes(e.code)) weapons.select(weapons.ORDER[WKEYS.indexOf(e.code)]);
+      else if (e.code === 'KeyL') openScreen('tree', treeView);
+      else if (e.code === 'Enter') { if (G.wave.breakT > 3 && G.wave.n > 0 && !net.guest) G.wave.breakT = 3; }   // call the next wave
       else if (e.code === 'KeyT') weapons.placeMine();
       else if (e.code === 'KeyH') build('bar');
       else if (e.code === 'KeyY') build('turret');
       else if (e.code === 'KeyV') weapons.melee();
       else if (e.code === 'KeyB') weapons.alt();
-      else if (e.code === 'KeyE') { if (!interact() && !vehicle.use()) abilities.cast('e'); }   // switch, then truck or gun, then the ability
-      else if (e.code === 'KeyX') abilities.cast('x');
+      else if (e.code === 'KeyE') { if (!interact()) vehicle.use(); }   // trader or switch, then a vehicle or a gun
       else if (e.code === 'KeyR') weapons.reload();
-      else if (e.code === 'KeyQ') abilities.cast('q');
+      else if (e.code === 'KeyQ') weapons.select(weapons.last);   // back to the weapon you held before
       else if (e.code === 'KeyF') player.toggleLight();
       else if (e.code === 'KeyG') weapons.throwGrenade();
       else if (e.code === 'KeyP' || e.code === 'Escape') { if (document.pointerLockElement) document.exitPointerLock(); else setState('paused'); }
@@ -829,14 +772,12 @@
     $('btn-leave').addEventListener('click', () => net.leave());
     const invited = new URLSearchParams(location.search).get('room');
     if (invited) { $('room-code').value = invited; net.join(invited, false); }
-    for (const k of ['q', 'e']) {
-      $('sel-' + k).addEventListener('change', e => {
-        const all = Object.assign({}, G.settings.loadout), agent = G.settings.agent;
-        all[agent] = Object.assign({ q: 0, e: 0 }, all[agent], { [k]: +e.target.value });
-        G.settings.loadout = all;
-        save({ settings: G.settings });
-      });
-    }
+    $('sel-sub').addEventListener('change', e => {
+      G.settings.subs = Object.assign({}, G.settings.subs, { [G.settings.op]: e.target.value });
+      save({ settings: G.settings });
+      menuInfo();
+    });
+    for (const id of ['btn-trade-close', 'btn-tree-close']) $(id).addEventListener('click', closeScreen);
     $('btn-armoury').addEventListener('click', () => { shop(); $('armoury').hidden = false; });
     $('btn-armoury-close').addEventListener('click', () => { $('armoury').hidden = true; });
     $('btn-resume').addEventListener('click', () => { audio.init(); if (G.noLock) setState('playing'); else lock(); });
@@ -896,6 +837,24 @@
     player.spot = spot;
 
     net.init(scene, roomUi);
+    // Film grain: a small tile of noise, drawn once and laid over the view.
+    const grain = document.createElement('canvas'), gg = grain.getContext('2d'), noise = gg.createImageData(128, 128);
+    grain.width = grain.height = 128;
+    for (let i = 0; i < noise.data.length; i += 4) { noise.data[i] = noise.data[i + 1] = noise.data[i + 2] = Math.random() * 255; noise.data[i + 3] = 255; }
+    gg.putImageData(noise, 0, 0);
+    $('grain').style.backgroundImage = `url(${grain.toDataURL()})`;
+    // The operator list comes from the table; the trader's stall is a hut with a lit $$$ sign.
+    for (const k in abilities.OPS) { const o = document.createElement('option'); o.value = k; o.textContent = abilities.OPS[k].name; document.querySelector('[data-set="op"]').appendChild(o); }
+    kiosk = new THREE.Group();
+    const sign = document.createElement('canvas'), sg = sign.getContext('2d');
+    sign.width = 256; sign.height = 96;
+    sg.fillStyle = '#06140a'; sg.fillRect(0, 0, 256, 96); sg.fillStyle = '#7dff8a'; sg.font = 'bold 76px sans-serif'; sg.textAlign = 'center'; sg.fillText('$$$', 128, 76);
+    for (const [w, h, d, x, y, z, mat] of [[2.6, 2.2, 1.6, 0, 1.1, 0, new THREE.MeshStandardMaterial({ color: 0x2b3a30, roughness: 0.8, flatShading: true })], [3, 0.2, 2, 0, 2.3, 0, new THREE.MeshStandardMaterial({ color: 0x151c18, flatShading: true })],
+      [2.4, 0.9, 0.06, 0, 2.95, 0.82, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sign) })], [2.4, 0.9, 0.06, 0, 2.95, -0.82, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sign) })]]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); b.position.set(x, y, z); kiosk.add(b);
+    }
+    const lamp = new THREE.PointLight(0x7dff8a, 30, 14, 2); lamp.position.set(0, 3.4, 0); kiosk.add(lamp);
+    scene.add(kiosk);
     level.init(scene); level.load(G.settings.map); relight(); abilities.init(scene); events.init(scene); vehicle.init(scene); allies.init(scene); fx.init(scene); enemies.init(scene); weapons.init(scene); pickups.init(scene); hud.init();
     resetMods();
     G.stats = { score: 0, kills: 0, heads: 0, shots: 0, hits: 0, taken: 0, time: 0 };
@@ -921,7 +880,7 @@
     G, player, weapons, enemies, level, pickups, fx, net,
     get camera() { return camera; },
     start() { G.noLock = G.testing = true; startGame(); return this.info(); },
-    use: interact, cast: abilities.cast, abilities, events, vehicle, allies, pad, buy, build, levelUp, relight,
+    use: interact, cast: abilities.cast, abilities, events, vehicle, allies, pad, buy, build, spend, trader, openShop: () => openScreen('trader', shopView), openTree: () => openScreen('tree', treeView), closeScreen, relight,
     // Advance the simulation by `sec` seconds in fixed steps, then draw one frame.
     step(sec = 1, dt = 1 / 60) { for (let t = 0; t < sec - 1e-9; t += dt) tick(dt); render(); return this.info(); },
     // One simulation step without drawing (for long scripted runs).
@@ -943,12 +902,11 @@
       return e;
     },
     teleport(x, z) { player.pos.x = x; player.pos.z = z; player.pos.y = 0; },
-    pickUpgrade,
     killAll() { for (const e of enemies.list) enemies.damage(e, 1e6); },
     info() {
       const w = weapons, s = w.inv[w.cur], p = player;
       return {
-        state: G.state, map: level.key, agent: abilities.agent, ult: abilities.ult, left: G.wave.left || 0, objective: G.objective && G.objective.sw, wave: G.wave.n, queue: G.wave.queue.length, alive: enemies.alive(), hunting: enemies.hunting(),
+        state: G.state, map: level.key, op: abilities.op, sub: abilities.sub, level: abilities.level, sp: abilities.sp, cash: G.points, ult: abilities.ult, left: G.wave.left || 0, objective: G.objective && G.objective.sw, wave: G.wave.n, queue: G.wave.queue.length, alive: enemies.alive(), hunting: enemies.hunting(),
         hp: Math.round(p.hp), armor: Math.round(p.armor), pos: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)],
         weapon: w.cur, mag: s.mag, reserve: s.reserve, grenades: w.grenades, score: Math.round(G.stats.score), kills: G.stats.kills,
       };

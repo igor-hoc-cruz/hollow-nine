@@ -20,13 +20,48 @@ const weapons = (() => {
     minigun: { name: 'HAILSTORM', slot: 7, auto: true, spin: true, dmg: 14, rpm: 1800, mag: 250, reserve: 250, max: 750, reload: 3.2, spread: 0.03, bloom: 0, kick: 0.004, pellets: 1, range: 35, zoom: 0.9, hip: [0.2, -0.24, -0.42], ads: [0, -0.16, -0.32], muzzle: -0.62 },
     launcher: { name: 'KNOCKER', slot: 8, auto: false, rocket: true, dmg: 280, rpm: 50, mag: 3, reserve: 9, max: 18, reload: 2.8, spread: 0.005, bloom: 0, kick: 0.09, pellets: 1, range: 60, zoom: 0.85, hip: [0.22, -0.16, -0.4], ads: [0.05, -0.1, -0.3], muzzle: -0.6 },
   });
-  const ORDER = ['pistol', 'smg', 'shotgun', 'rifle', 'arc', 'flamer', 'minigun', 'launcher'];
+  // Blades. rpm: swings a minute. reach in metres. cleave: how many one swing can hit. arc: how far off the view
+  // a target may be (the cosine: 1 is dead ahead). They never run out.
+  Object.assign(BASE, {
+    knife: { name: 'COMBAT KNIFE', melee: true, auto: true, dmg: 50, rpm: 150, reach: 2.1, cleave: 1, arc: 0.7, mag: 1, reserve: Infinity, max: Infinity, reload: 0, spread: 0, bloom: 0, kick: 0, pellets: 1, range: 2, zoom: 1, hip: [0.22, -0.2, -0.42], ads: [0.22, -0.2, -0.42], muzzle: -0.3 },
+    axe: { name: 'HATCHET', melee: true, auto: true, dmg: 120, rpm: 75, reach: 2.4, cleave: 2, arc: 0.5, stun: 0.6, mag: 1, reserve: Infinity, max: Infinity, reload: 0, spread: 0, bloom: 0, kick: 0, pellets: 1, range: 2, zoom: 1, hip: [0.22, -0.2, -0.42], ads: [0.22, -0.2, -0.42], muzzle: -0.3 },
+  });
+  Object.assign(BASE.launcher, { name: 'THUMPER', dmg: 200, mag: 4, reserve: 12, max: 24, R: 5 });
+  // The eight weapon lines. Each has three tiers; buying the next tier replaces the weapon you hold with the better one.
+  // A tier is [name, price, what is new, the values it changes]. Tier 1 is the stock weapon above.
+  const ORDER = ['knife', 'axe', 'pistol', 'smg', 'shotgun', 'rifle', 'arc', 'launcher'];
+  const TIERS = {
+    knife: [['COMBAT KNIFE', 0, 'A fast blade for one target', {}],
+      ['MACHETE', 400, 'A long blade that cuts through three at once', { dmg: 95, reach: 2.7, cleave: 3, arc: 0.45 }],
+      ['KATANA', 1400, 'A wide, faster sweep through seven', { dmg: 190, reach: 3.3, cleave: 7, arc: 0.1, rpm: 190 }]],
+    axe: [['HATCHET', 250, 'Slow, heavy, staggers what it hits', {}],
+      ['FIRE AXE', 700, 'A heavier head that cleaves four and knocks them down', { dmg: 250, reach: 2.8, cleave: 4, stun: 1.2 }],
+      ['WAR AXE', 2200, 'Twin heads: every blow lands with a shockwave', { dmg: 480, reach: 3.2, cleave: 8, stun: 1.5, slam: [4, 120] }]],
+    pistol: [['PILOT', 0, 'A light sidearm with endless ammunition', {}],
+      ['HAND CANNON', 500, 'Nearly three times the punch per round', { dmg: 75, mag: 8, rpm: 240, kick: 0.045 }],
+      ['EXECUTIONER', 1800, 'Explosive rounds that go through bodies', { dmg: 150, mag: 8, rpm: 240, kick: 0.05, pierce: true, boom: 1.8 }]],
+    smg: [['RATTLE', 500, 'A fast submachine gun', {}],
+      ['SAW', 1400, 'A belt-fed machine gun: bigger rounds, 60 in the belt', { dmg: 26, mag: 60, reserve: 240, max: 480, rpm: 850, range: 45 }],
+      ['HAILSTORM', 3800, 'A minigun: spins up, then 1,800 rounds a minute', { dmg: 30, mag: 250, reserve: 500, max: 1000, rpm: 1800, range: 40, spread: 0.03, spin: true }]],
+    shotgun: [['GRAVEDIGGER', 650, 'A pump shotgun', {}],
+      ['AUTO-12', 1700, 'Fully automatic, ten shells', { auto: true, rpm: 220, mag: 10, dmg: 14, reserve: 40, max: 80 }],
+      ["DRAGON'S BREATH", 4200, 'Twelve burning pellets that set the ground alight', { auto: true, rpm: 240, mag: 12, pellets: 12, dmg: 16, reserve: 48, max: 96, burn: true }]],
+    rifle: [['NEEDLE', 900, 'A scoped rifle that goes through a line of them', {}],
+      ['ANTI-MATERIEL', 2200, 'Nearly three times the damage', { dmg: 380, kick: 0.11 }],
+      ['RAILGUN', 5200, 'A beam of 900 damage through everything in line', { dmg: 900, mag: 4, kick: 0.14, range: 140 }]],
+    arc: [['ARCLIGHT', 1500, 'Lightning that locks on and jumps to two more', {}],
+      ['STORM COIL', 3500, 'Jumps to five, further, harder', { dmg: 16, chains: 5, range: 20 }],
+      ['TEMPEST CANNON', 7000, 'Jumps to nine and reaches 26 metres', { dmg: 26, chains: 9, range: 26, mag: 150, reserve: 300, max: 600 }]],
+    launcher: [['THUMPER', 2200, 'A grenade launcher', {}],
+      ['KNOCKER', 4500, 'Rockets: nearly twice the blast, wider', { dmg: 380, R: 6.5 }],
+      ['CLUSTER', 9000, 'Three rockets with every pull of the trigger', { dmg: 420, R: 6.5, cluster: 3, mag: 3 }]],
+  };
   const DEFS = {};
   const restore = () => { for (const k of ORDER) DEFS[k] = Object.assign({}, BASE[k]); };
   restore();
 
   const W = {
-    DEFS, ORDER, inv: {}, cur: 'pistol', last: 'smg', next: null,
+    DEFS, ORDER, TIERS, inv: {}, cur: 'pistol', last: 'knife', next: null,
     cool: 0, reloadT: 0, reloadMax: 1, switchT: 0, bloom: 0, ads: 0, held: false,
     burst: 0, meleeT: 0,          // pistol burst shots still to fire; melee swing time left
     spinT: 0,                     // minigun barrel spin, 0 to 1
@@ -149,6 +184,23 @@ const weapons = (() => {
     hands(g, 0.0, -0.3);
     models.launcher = g;
 
+    // Blades: one group per tier, only the owned tier is shown (W.dress).
+    const steel = mat(0xb8c0c8, { metalness: 0.85, roughness: 0.25 }), haft = mat(0x5a3a22), red = mat(0x8c1a14), edge = new THREE.MeshBasicMaterial({ color: 0x9adcff }), ember = new THREE.MeshBasicMaterial({ color: 0xff6a2a });
+    g = new THREE.Group();       // knife, machete, katana
+    let t = new THREE.Group(); b(t, 0.03, 0.03, 0.11, dark, 0, 0, 0.05); b(t, 0.008, 0.034, 0.2, steel, 0, 0.004, -0.1); g.add(t);
+    t = new THREE.Group(); b(t, 0.032, 0.032, 0.13, haft, 0, 0, 0.06); b(t, 0.008, 0.07, 0.46, steel, 0, 0.012, -0.24); b(t, 0.009, 0.012, 0.46, dark, 0, 0.05, -0.24); g.add(t);
+    t = new THREE.Group(); b(t, 0.028, 0.028, 0.2, dark, 0, 0, 0.09); b(t, 0.09, 0.05, 0.012, metal, 0, 0, -0.015); b(t, 0.007, 0.036, 0.82, steel, 0, 0.004, -0.43); b(t, 0.008, 0.006, 0.82, edge, 0, -0.016, -0.43); g.add(t);
+    g.userData.tiers = g.children.slice(); hands(g, 0.06);
+    g.rotation.z = -0.5;
+    models.knife = g;
+    g = new THREE.Group();       // hatchet, fire axe, war axe
+    t = new THREE.Group(); b(t, 0.028, 0.028, 0.42, haft, 0, 0, -0.1); b(t, 0.014, 0.1, 0.09, steel, 0, 0.05, -0.28); g.add(t);
+    t = new THREE.Group(); b(t, 0.03, 0.03, 0.62, red, 0, 0, -0.2); b(t, 0.016, 0.16, 0.13, steel, 0, 0.08, -0.46); b(t, 0.03, 0.05, 0.05, steel, 0, -0.04, -0.46); g.add(t);
+    t = new THREE.Group(); b(t, 0.034, 0.034, 0.72, dark, 0, 0, -0.25); b(t, 0.018, 0.2, 0.17, steel, 0, 0.1, -0.56); b(t, 0.018, 0.2, 0.17, steel, 0, -0.1, -0.56); b(t, 0.02, 0.012, 0.17, ember, 0, 0.2, -0.56); b(t, 0.02, 0.012, 0.17, ember, 0, -0.2, -0.56); g.add(t);
+    g.userData.tiers = g.children.slice(); hands(g, 0.08);
+    g.rotation.z = -0.35;
+    models.axe = g;
+
     for (const k of ORDER) { models[k].visible = false; root.add(models[k]); }
 
     // Muzzle flash: two crossed additive planes, shown for a few frames after each shot.
@@ -201,29 +253,59 @@ const weapons = (() => {
   W.zoom = () => DEFS[W.cur].zoom;
   W.busy = () => W.switchT > 0 || W.reloadT > 0 || W.meleeT > 0.2;
 
+  // Show a weapon as its tier: the right blade, or a bigger gun with a glowing rail (amber, then blue).
+  W.dress = k => {
+    const g = models[k], tier = W.inv[k].tier || 1;
+    if (g.userData.tiers) { g.userData.tiers.forEach((t, i) => { t.visible = i === tier - 1; }); return; }
+    if (g.userData.rail) g.remove(g.userData.rail);
+    g.userData.rail = null;
+    g.scale.setScalar([1, 1.1, 1.22][tier - 1]);
+    if (tier < 2) return;
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(tier === 3 ? 0.016 : 0.01, 0.01, 0.3), new THREE.MeshBasicMaterial({ color: tier === 3 ? 0x6ad8ff : 0xffb040 }));
+    rail.position.set(0, 0.085, -0.12);
+    g.add(rail); g.userData.rail = rail;
+  };
+
+  // Rebuild a weapon's values from its tier and fill it. G.mods.ammo is how deep the pockets are this run.
+  W.stock = k => {
+    const s = W.inv[k], t = Math.max(1, s.tier), d = Object.assign(DEFS[k], BASE[k], ...TIERS[k].slice(0, t).map(x => x[3]), { name: TIERS[k][t - 1][0] });
+    if (d.max !== Infinity) { d.max = Math.round(d.max * G.mods.ammo); d.reserve = Math.round(d.reserve * G.mods.ammo); }
+    s.mag = magSize(d); s.reserve = d.reserve;
+  };
+
+  // Price of the next step on a weapon's line (buying it, or its next tier), or null at the top.
+  W.price = k => { const t = W.inv[k].tier; return t >= 3 ? null : TIERS[k][t][1]; };
+  // Buy that step: the old version is gone, the new one is in your hands with a full load.
+  W.upgrade = k => {
+    const s = W.inv[k];
+    if (s.tier >= 3) return false;
+    s.tier++; s.owned = true;
+    W.stock(k);
+    s.reserve = DEFS[k].max;
+    W.dress(k);
+    if (W.cur !== k) W.select(k);
+    return true;
+  };
+
   W.reset = () => {
     restore();
     for (const k of ORDER) {
-      W.inv[k] = { owned: k === 'pistol' || k === 'smg', mag: magSize(DEFS[k]), reserve: DEFS[k].reserve };
+      const own = k === 'pistol' || k === 'knife';   // everything else comes from the shop
+      W.inv[k] = { owned: own, tier: own ? 1 : 0, mag: magSize(DEFS[k]), reserve: DEFS[k].reserve };
       models[k].visible = false;
+      W.dress(k);
     }
     for (const g of W.live) world.remove(g.mesh);
-    Object.assign(W, { cur: 'smg', last: 'pistol', next: null, cool: 0, reloadT: 0, switchT: 0, bloom: 0, ads: 0, held: false, burst: 0, meleeT: 0, spinT: 0, mines: 0, grenades: 2, maxGrenades: 4, live: [] });
+    Object.assign(W, { cur: 'pistol', last: 'knife', next: null, cool: 0, reloadT: 0, switchT: 0, bloom: 0, ads: 0, held: false, burst: 0, meleeT: 0, spinT: 0, mines: 0, grenades: 2, maxGrenades: 4, live: [] });
     for (const m of W.placed) world.remove(m.mesh);
     W.placed = [];
-    models.smg.visible = true;
+    models.pistol.visible = true;
     kickZ = kickR = pump = 0;
   };
 
   // ---- actions ------------------------------------------------------------------
 
-  W.give = k => {
-    const s = W.inv[k], d = DEFS[k];
-    if (s.owned) return false;
-    s.owned = true; s.mag = magSize(d); s.reserve = d.reserve;
-    W.select(k);
-    return true;
-  };
+  W.give = k => (W.inv[k] && !W.inv[k].owned ? W.upgrade(k) : false);
 
   W.select = k => {
     if (!W.inv[k] || !W.inv[k].owned || k === W.cur || k === W.next) return;
@@ -255,12 +337,14 @@ const weapons = (() => {
   function hitscan(o, dir, d) {
     const max = d.range * 2.5, wh = level.raycast(o, dir, max), wt = wh ? wh.t : max;
     let hit = false, through = level.horde ? 2 : 0;   // against a horde every bullet passes through two bodies
+    const dmg = d.dmg * G.mods.dmg;
     for (const h of enemies.raycast(o, dir, wt)) {
       const fall = h.t > d.range ? Math.max(0.3, 1 - (h.t - d.range) / d.range) : 1;   // damage fades past the rated range
       const pt = [o[0] + dir[0] * h.t, o[1] + dir[1] * h.t, o[2] + dir[2] * h.t];
-      const killed = enemies.damage(h.e, d.dmg * fall, { head: h.head, dx: dir[0], dz: dir[2], x: pt[0], y: pt[1], z: pt[2] });
+      const killed = enemies.damage(h.e, dmg * fall, { head: h.head, dx: dir[0], dz: dir[2], x: pt[0], y: pt[1], z: pt[2] });
       hud.hit(killed, h.head);
       hit = true;
+      if (d.burn && Math.random() < 0.25) G.ignite(pt[0], pt[2]);
       if (!d.pierce && through-- <= 0) return { end: pt, hit };
     }
     const end = [o[0] + dir[0] * wt, o[1] + dir[1] * wt, o[2] + dir[2] * wt];
@@ -360,10 +444,12 @@ const weapons = (() => {
     const p = player, eye = p.eye(), b = p.basis();
     s.mag--; W.cool = 60 / d.rpm; G.stats.shots++;
     if (abilities.over > 0) s.mag++;
-    const mesh = new THREE.Mesh(ROCKET_GEO, GREN_MAT);
-    mesh.lookAt(b.f[0], b.f[1], b.f[2]);
-    world.add(mesh);
-    W.live.push({ p: [0, 1, 2].map(i => eye[i] + b.f[i] * 0.9 + b.r[i] * 0.15 - b.u[i] * 0.1), v: b.f.map(x => x * 36), t: 4, rocket: d.dmg, mesh });
+    for (let i = 0, n = d.cluster || 1; i < n; i++) {   // a cluster fans its rockets out sideways
+      const side = (i - (n - 1) / 2) * 0.07, dir = [0, 1, 2].map(k => b.f[k] + b.r[k] * side), mesh = new THREE.Mesh(ROCKET_GEO, GREN_MAT);
+      mesh.lookAt(dir[0], dir[1], dir[2]);
+      world.add(mesh);
+      W.live.push({ p: [0, 1, 2].map(k => eye[k] + dir[k] * 0.9 + b.r[k] * 0.15 - b.u[k] * 0.1), v: dir.map(x => x * 36), t: 4, rocket: d.dmg * G.mods.dmg, R: d.R || 5, mesh });
+    }
     p.recoilP += d.kick; kickZ = 0.12; kickR = 0.3;
     fx.flash('muzzle', eye, 0xffa040, 90, 0.1);
     audio.shot('shotgun');
@@ -382,7 +468,28 @@ const weapons = (() => {
     audio.click();
   };
 
+  // A blade's swing: the nearest `cleave` enemies within reach, inside the arc in front of you.
+  function swing(d) {
+    const p = player, fx0 = -Math.sin(p.yaw), fz0 = -Math.cos(p.yaw), hits = [];
+    W.cool = 60 / d.rpm * (abilities.over > 0 ? 0.6 : 1); W.meleeT = Math.min(0.5, W.cool); G.stats.shots++;
+    audio.melee();
+    for (const e of enemies.list) {
+      if (e.dead) continue;
+      const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, l = Math.hypot(dx, dz) || 0.01;
+      if (l < d.reach + e.d.r && (dx * fx0 + dz * fz0) / l > d.arc && Math.abs(e.pos.y - p.pos.y) < 1.8) hits.push([l, e]);
+    }
+    hits.sort((a, b) => a[0] - b[0]);
+    for (const [, e] of hits.slice(0, d.cleave)) {
+      const killed = enemies.damage(e, d.dmg * G.mods.dmg * G.mods.melee, { dx: fx0, dz: fz0, x: e.pos.x, y: e.pos.y + e.d.h * 0.6, z: e.pos.z });
+      hud.hit(killed, false);
+      if (!killed && !e.d.boss && d.stun) { e.stag = Math.max(e.stag || 0, d.stun); e.vx += fx0 * 6; e.vz += fz0 * 6; }
+    }
+    if (hits.length) { G.stats.hits++; G.shake = Math.max(G.shake, 0.12); }
+    if (d.slam && hits.length) G.explode(p.pos.x + fx0 * 2, 0.6, p.pos.z + fz0 * 2, d.slam[0], d.slam[1] * G.mods.dmg, true);
+  }
+
   function shoot(d, s, mult = 1) {
+    if (d.melee) { swing(d); return; }
     if (d.arc) { zap(d, s); return; }
     if (d.flame) { flame(d, s); return; }
     if (d.rocket) { rocket(d, s); return; }
@@ -400,6 +507,7 @@ const weapons = (() => {
       dir[0] /= l; dir[1] /= l; dir[2] /= l;
       const res = hitscan(eye, dir, d);
       any = any || res.hit;
+      if (d.boom && res.hit) G.explode(res.end[0], res.end[1], res.end[2], d.boom, d.dmg * 0.5 * G.mods.dmg, true);   // explosive rounds
       if (i % 3 === 0) fx.tracer(muzzle, res.end, d.pierce ? 0x9ad0ff : 0xffe2a0);
     }
     if (any) G.stats.hits++;
@@ -513,7 +621,7 @@ const weapons = (() => {
       if (g.rocket) {   // straight flight; bursts on a wall, on a body, or when its fuel runs out
         let near = !!h || g.t <= 0;
         if (!near) for (const e of enemies.list) if (!e.dead && Math.hypot(e.pos.x - g.p[0], e.pos.z - g.p[2]) < e.d.r + 0.7 && g.p[1] < e.d.h + 0.4) { near = true; break; }
-        if (near) { world.remove(g.mesh); W.live.splice(i, 1); explode(g.p[0], g.p[1], g.p[2], 6.5, g.rocket, 0.5); continue; }
+        if (near) { world.remove(g.mesh); W.live.splice(i, 1); explode(g.p[0], g.p[1], g.p[2], g.R || 6.5, g.rocket, 0.5); continue; }
         for (let a = 0; a < 3; a++) g.p[a] += g.v[a] * dt;
         g.mesh.position.set(g.p[0], g.p[1], g.p[2]);
         fx.burst(g.p[0], g.p[1], g.p[2], { n: 1, color: 0x8a8580, speed: 0.6, life: 0.5, size: 0.14, grav: -1 });
@@ -603,7 +711,7 @@ const weapons = (() => {
       const ph = W.reloadT > 0 ? 1 - W.reloadT / W.reloadMax : 1;
       mg.position.y = mg.userData.y - (ph < 0.15 || ph > 0.75 ? 0 : ph < 0.45 ? (ph - 0.15) / 0.3 : 1 - (ph - 0.45) / 0.3) * 0.32;
     }
-    const ml = W.meleeT > 0 ? Math.sin(Math.PI * (1 - W.meleeT / 0.55)) : 0;   // shove: the weapon punches forward and across
+    const ml = W.meleeT > 0 ? Math.sin(Math.PI * (1 - W.meleeT / (d.melee ? Math.min(0.5, 60 / d.rpm) : 0.55))) : 0;   // shove: the weapon punches forward and across
     root.position.x -= ml * 0.12; root.position.z -= ml * 0.2; root.rotation.x -= ml * 0.3; root.rotation.z += ml * 0.7;
     if (models.shotgun.userData.pump) models.shotgun.userData.pump.position.z = -0.3 + Math.sin(Math.PI * Math.min(1, pump * 2)) * 0.1;
 

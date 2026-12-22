@@ -69,7 +69,7 @@ const pickups = (() => {
     else if (k === 'armor') { if (p.armor >= p.maxArmor) return false; p.armor = Math.min(p.maxArmor, p.armor + 50 * G.mods.loot); }
     else if (k === 'ammo') { if (!addAmmo(weapons.ORDER, 1.5)) return false; }
     else if (k === 'grenade') { if (weapons.grenades >= weapons.maxGrenades) return false; weapons.grenades++; }
-    else if (!weapons.give(k) && !addAmmo([k], 2)) return false;   // weapon: take it, or its ammo if already owned
+    else { G.points += 150; hud.feed('+$150', 'good'); }   // an old weapon crate: guns come from the trader now, so it pays cash
     return true;
   }
 

@@ -1,6 +1,7 @@
 /* Hollow Nine: HUD and menu styles. Sickly green on near-black; red only for danger. */
 :root {
-  --ink: #d7e4d2; --dim: #7f8f82; --acid: #9dff6a; --blood: #ff3b30; --amber: #ffb347; --ice: #4db8ff;
+  /* Grim palette: bone, ash and dried blood. */
+  --ink: #d9d4c7; --dim: #8a8478; --acid: #dcd2b4; --blood: #c8241a; --amber: #d98a2b; --ice: #7fa9c0;
   --glass: rgba(6, 10, 8, 0.72);
   font-family: Bahnschrift, "Segoe UI", system-ui, sans-serif;
 }
@@ -204,7 +205,33 @@ body.guest #btn-start, body.guest #btn-retry, body.guest #btn-again, body.guest 
 #touch .t-KeyC { right: calc(5vw + 104px); bottom: 9vh; }
 #touch .t-KeyR { right: calc(5vw + 104px); bottom: calc(9vh + 74px); }
 #touch .t-KeyE { right: calc(5vw + 178px); bottom: 9vh; }
-#touch .t-KeyQ { left: 5vw; top: 28vh; }
-#touch .t-KeyX { left: calc(5vw + 74px); top: 28vh; }
+#touch .t-Digit1 { left: 5vw; top: 26vh; }
+#touch .t-Digit2 { left: calc(5vw + 70px); top: 26vh; }
+#touch .t-Digit3 { left: calc(5vw + 140px); top: 26vh; }
+#touch .t-Digit4 { left: calc(5vw + 210px); top: 26vh; }
+#touch .t-KeyL { right: calc(5vw + 74px); top: 26vh; }
 #touch .t-next { right: 5vw; top: 26vh; }
 #touch .t-KeyP { left: calc(50% - 22px); top: 2vh; width: 44px; height: 44px; }
+
+/* XP bar, money, and the trader and skill-tree screens. */
+#money { margin-top: 4px; font-size: 20px; color: #7dff8a; }
+#xpbar { position: absolute; left: 50%; bottom: 78px; transform: translateX(-50%); width: min(520px, 60vw); font-size: 11px; color: var(--dim); text-align: center; }
+#xpbar div { height: 5px; margin-top: 3px; background: rgba(255, 255, 255, 0.12); }
+#xp-fill { display: block; height: 100%; width: 0; background: var(--amber); }
+.rows { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 12px 0 16px; }
+.rows .card { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; text-align: left; padding: 10px 14px; }
+.rows .card b { font-size: 14px; }
+.rows .card span { grid-column: 1; font-size: 12px; }
+.rows .card i { grid-column: 2; grid-row: 1 / span 2; font-style: normal; font-size: 14px; color: var(--amber); white-space: nowrap; }
+.rows .card:disabled { opacity: 0.45; cursor: default; border-color: #33443a; color: var(--ink); }
+.rows .card.owned { opacity: 0.85; border-color: var(--acid); }
+#trader .panel, #tree .panel { max-height: 96vh; overflow-y: auto; }
+#cash { color: #7dff8a; }
+@media (max-width: 900px) { .rows { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { #xpbar { bottom: 178px; } }
+
+/* The grim look: grain that twitches, and corners that fall to black. */
+#grain { position: fixed; inset: -64px; pointer-events: none; opacity: 0.1; mix-blend-mode: overlay; animation: grain 0.5s steps(4) infinite; }
+#vignette { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 240px 70px rgba(0, 0, 0, 0.78); }
+@keyframes grain { 0% { transform: translate(0, 0); } 25% { transform: translate(-31px, 17px); } 50% { transform: translate(23px, -29px); } 75% { transform: translate(-13px, -41px); } 100% { transform: translate(37px, 11px); } }
+@media (prefers-reduced-motion: reduce) { #grain { animation: none; } }

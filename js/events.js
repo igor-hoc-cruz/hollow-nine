@@ -71,7 +71,7 @@ const events = (() => {
       hud.banner('ZONE HELD', 'Ultimate charged, +40 health, +600 points');
     }
     G.stats.score += 500;
-    abilities.sp++;   // and a skill point
+    G.points += 250;  // and a bonus from the trader
     audio.pickup();
   }
 

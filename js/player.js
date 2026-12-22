@@ -68,7 +68,7 @@ const player = {
     const len = Math.hypot(mx, mz);
     if (len) { mx /= len; mz /= len; }
     this.sprinting = !!(k.ShiftLeft && mz > 0 && this.crouch < 0.3 && !inp.fire && !inp.ads);
-    const speed = (this.sprinting ? 8.2 : 5) * G.mods.speed * (abilities.over > 0 ? 1.3 : 1) * (1 - weapons.spinT * 0.3) * lerp(1, 0.5, this.crouch) * lerp(1, 0.6, weapons.ads);
+    const speed = (this.sprinting ? 8.2 : 5) * G.mods.speed * abilities.speed * (1 - weapons.spinT * 0.3) * lerp(1, 0.5, this.crouch) * lerp(1, 0.6, weapons.ads);
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     const wx = (cy * mx - sy * mz) * speed, wz = (-sy * mx - cy * mz) * speed;
     const a = Math.min(1, (this.onGround ? 11 : 2.2) * dt);
@@ -125,9 +125,9 @@ const player = {
   // from: { x, z } of whatever caused the damage (for the direction marker).
   damage(n, from) {
     // A co-op run goes on while one player has the pause menu up, so that player can still be hurt.
-    if (this.dead || G.god || (G.state !== 'playing' && !(net.running && G.state === 'paused')) || abilities.iframes > 0) return;
+    if (this.dead || G.god || (G.state !== 'playing' && !(net.running && ['paused', 'trader', 'tree'].includes(G.state))) || abilities.iframes > 0) return;
     if (vehicle.driving) { vehicle.hit(n * 0.5); return; }   // the cab takes it
-    n *= G.diff.dmg;
+    n *= G.diff.dmg * abilities.guard * abilities.tough;   // difficulty, running skills, the tree's Hardened
     const soak = Math.min(this.armor, n * 0.6);
     this.armor -= soak; this.hp -= n - soak;
     G.shake = Math.max(G.shake, 0.4);
