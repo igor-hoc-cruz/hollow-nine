@@ -102,7 +102,7 @@ const enemies = (() => {
     if (!mutants.has(key)) {
       const b = TYPES[type], c = m[3], big = c.big || 1;
       mutants.set(key, Object.assign(Object.create(b), c, {
-        name: m[1] + ' ' + b.name, mut: m[0], hp: b.hp * (c.hp || 1), dmg: b.dmg * (c.dmg || 1), speed: b.speed * (c.speed || 1), score: Math.round(b.score * (c.score || 1.6)),
+        name: m[1] + ' ' + b.name, mut: m[0], mi: MUTS.indexOf(m) + 1, hp: b.hp * (c.hp || 1), dmg: b.dmg * (c.dmg || 1), speed: b.speed * (c.speed || 1), score: Math.round(b.score * (c.score || 1.6)),
         scale: b.scale * big, r: b.r * big, h: b.h * big, headY: b.headY * big, headR: b.headR * big, armor: Math.max(b.armor || 0, c.armor || 0), boom: b.boom || c.boom,
       }));
     }
@@ -115,6 +115,8 @@ const enemies = (() => {
     return open.length ? pick(open) : null;
   }
   E.MUTS = MUTS;
+  // The kind a co-op packet names: a base kind of the horde and a mutation number (0 = none). null when unknown.
+  E.kind = (type, mi) => (!Object.hasOwn(TYPES, type) || !TYPES[type].inst ? null : MUTS[mi - 1] && !TYPES[type].boss ? mutant(type, MUTS[mi - 1]) : TYPES[type]);
   E.kinds = () => Object.keys(TYPES).filter(k => TYPES[k].inst && !TYPES[k].boss).length * (MUTS.length + 1);   // how many kinds the horde can field
 
   // Which kind rises next, by wave: the later the wave, the wider the mix.
@@ -813,8 +815,11 @@ const enemies = (() => {
     return { x: p.x, z: p.z };
   }
 
-  function spawnZombie(type, at) {
-    const mut = TYPES[type].boss ? null : rollMut(G.wave.n), d = mut ? mutant(type, mut) : TYPES[type], p = anyone(), pack = d.dog && !at;
+  // mut: the mutation it carries; rolled here unless given. id: its number; the next free one unless given.
+  // A co-op guest is told both by the host. It must never number a zombie itself: its own count drifts from the
+  // host's, and a number taken twice would knock another zombie out of byId.
+  function spawnZombie(type, at, mut = TYPES[type].boss ? null : rollMut(G.wave.n), id = zid = zid + 1 & 0xffff) {
+    const d = mut ? mutant(type, mut) : TYPES[type], p = anyone(), pack = d.dog && !at;
     // Defend the wall: far up the field (the first wave starts part of the way down, so the wait is short).
     if (!at && level.wallZ) at = { x: rand(4, level.W * CELL - 4), z: rand(5, 18) + (G.wave.n <= 1 ? rand(0, 60) : 0) };
     if (!at && level.big) at = ringSpot();
@@ -846,8 +851,8 @@ const enemies = (() => {
       alert: true, sees: true, clear: true, lit: false, leap: false, crouch: 0, mode: 'advance',
       dist: 99, dx: 0, dz: 1, cell: 0, cool: rand(1), stag: 0, flash: 0, hitT: 0, walk: rand(6), rise: 0.6, dead: false,
     };
-    e.id = zid = zid + 1 & 0xffff;
-    byId.set(e.id, e);
+    e.id = id;
+    byId.set(id, e);
     E.list.push(e);
     return e;
   }
@@ -1237,7 +1242,8 @@ const enemies = (() => {
   };
 
   // Guest: one zombie of the host's packet. hp is a fraction of full health; mark is the packet's number.
-  E.sync = (id, kind, x, z, yaw, hp, frozen, stomp, mark) => {
+  // mi: its mutation's number, 0 for none.
+  E.sync = (id, kind, x, z, yaw, hp, frozen, stomp, mark, mi) => {
     const type = KINDS[kind];
     if (!type || !TYPES[type].inst) return;
     let e = byId.get(id);
@@ -1245,10 +1251,8 @@ const enemies = (() => {
       const t = gone.get(id);   // I shot it down a moment ago: the host has not heard yet
       if (t && performance.now() - t < 1500) return;
       gone.delete(id);
-      e = spawnZombie(type, { x, z });
-      byId.delete(e.id);
-      e.id = id; e.pos.x = x; e.pos.z = z; e.yaw = yaw; e.hurtAt = 0;
-      byId.set(id, e);
+      e = spawnZombie(type, { x, z }, (!TYPES[type].boss && MUTS[mi - 1]) || null, id);
+      e.pos.x = x; e.pos.z = z; e.yaw = yaw; e.hurtAt = 0;
     }
     e.tx = x; e.tz = z; e.tyaw = yaw; e.mark = mark; e.up = stomp;
     if (performance.now() - e.hurtAt > 500) e.hp = hp * e.maxHp;   // right after my own hit, my guess stands

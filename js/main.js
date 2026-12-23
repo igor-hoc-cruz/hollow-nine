@@ -368,7 +368,7 @@
     if (!G.noLock && document.pointerLockElement !== canvas) hud.banner('THE HOST STARTED THE RUN', 'Click in the game to take the mouse.');
   };
   G.onWave = m => {
-    G.wave.n = m.n;
+    G.wave.n = m.n; G.wave.str = strength(m.n);
     if (m.n > 1) pickups.refill();
     waveBanner(m.n, m.boss, m.left);
   };
@@ -382,6 +382,7 @@
     if (G.state === 'menu' || G.state === 'dead' || G.state === 'won') return;
     if (player.dead) return fail('The host left.');
     Object.assign(G.wave, { acc: 0, t: 0, boss: null, eventAt: 0, escape: false });
+    events.clear();   // an event the host was running went with it
     hud.banner('THE HOST LEFT', 'You carry on alone.');
   };
 
@@ -466,7 +467,7 @@
   }
 
   // How strong the dead are on wave n: it climbs from 1 to 5 over the first twenty waves and stays there.
-  const strength = n => 1 + 4 * Math.pow(Math.min(1, (n - 1) / 19), 1.3);
+  const strength = G.strength = n => 1 + 4 * Math.pow(Math.min(1, (n - 1) / 19), 1.3);   // G.strength: a co-op guest works it out from the wave number
 
   function nextWave() {
     G.wave.str = strength(G.wave.n + 1);
@@ -479,7 +480,7 @@
       w.left = Math.round(HORDE_N * Math.pow(1.2, w.n - 1) * (level.wallZ ? 0.6 : 1) * G.diff.count * (G.daily ? G.daily.count : 1));
       w.boss = HORDE_BOSS[w.n] || (w.n > 8 && !level.wallZ ? RUSH[w.n % 4] : null);
       if (G.rules === 'bossrush') { w.left = 60 * w.n; w.boss = RUSH[w.n - 1]; }
-      if (level.wallZ || G.rules === 'bossrush' || net.on) w.eventAt = 0;   // the wall, or the boss, is the only objective there; co-op has no events yet
+      if (level.wallZ || G.rules === 'bossrush') w.eventAt = 0;   // the wall, or the boss, is the only objective there
       if (w.n > 1) pickups.refill();
       waveBanner(w.n, w.boss, w.left);
       if (net.host) net.wave(w.n, w.left, w.boss);
@@ -640,7 +641,8 @@
       }
       if (w.eventAt && w.t > w.eventAt && !events.cur) {
         w.eventAt = 0;
-        events.start(pick(['supply', 'hold', 'generator'].concat(allies.list.length < allies.MAX ? ['rescue', 'rescue'] : [])));
+        // No rescue in co-op: the survivors' three bodies are what the other players wear there.
+        events.start(pick(['supply', 'hold', 'generator'].concat(!net.on && allies.list.length < allies.MAX ? ['rescue', 'rescue'] : [])));
       }
       // Pour them in, about 45 a second, up to the cap for this graphics quality.
       w.acc += 45 * dt;

@@ -115,8 +115,13 @@ Two to four players fight the same horde. There is no game server: the browsers 
   Forest, The Rail Yard, The Old Depot) with the standard eight waves; any other choice becomes The Depot.
 - The dead go for the nearest living player. A player who falls watches through a team mate's eyes and gets up
   beside them 30 seconds later with half health. The run is lost when everyone is down at the same moment.
-- After each wave everyone picks their own card and does their own shopping; the next wave starts once all have
-  picked, or after 40 seconds. Score, points, kills, ultimate charge and loot belong to whoever made the kill.
+- After each wave the trader opens for everyone for 50 seconds; the host can call the next wave sooner with Enter.
+  Each player has their own operator, skill tree, money and weapons. Score, money, experience and kills belong
+  to whoever made the kill.
+- From wave 2 a horde event may start (supply drop, hold the zone, defend the generator). Everyone sees it; any
+  player can reach the crate or stand in the zone, and when it is won every player gets the reward.
+- Pickups are the same for everyone: what one player takes is gone for the others, and loot dropped by a kill
+  lies there for whoever gets to it first.
 - The run does not stop for one player's pause menu.
 
 How it works: the host runs the whole simulation. Each guest sends where it stands, where it looks and which
@@ -124,20 +129,21 @@ zombies it hit; the host applies those hits and sends back the horde ten times a
 damage each guest takes. Guests draw the horde and run none of its brains (`js/net.js`, and the co-op part of
 `js/enemies.js`).
 
-**Shared by everyone**: players (position, view, health, shots), zombies (kind, position, death, frozen, boss
-health), waves and their timer, win and loss, explosions, acid and fire on the ground, the Titan's stomp, and a
-guest's stuns and freezes.
+**Shared by everyone**: players (position, view, health, shots), zombies (kind, mutation, position, death,
+frozen, boss health), waves and their timer, win and loss, explosions, acid and fire on the ground, the Titan's
+stomp, a guest's stuns and freezes, horde events and pickups.
 
 **Not shared yet**: missions, endless, boss rush, Defend the Wall and the classic maps cannot be played in co-op.
-Horde events (supply drop, hold the zone, generator, survivors) and the final run to the extraction point are
-switched off in co-op. Each player has their own pickups, barrels, vehicles, barricades, turrets, mines and base
-fence: the others do not see them, and a guest's barricades do not stop the horde. A guest's decoy, vanish,
-singularity and knock-backs do not move the horde (their damage, stuns and freezes do). There is no friendly fire.
-Players show as P1 to P4 (no names).
+The survivor rescue event and the final run to the extraction point are switched off in co-op. Each player has
+their own barrels, vehicles, barricades, turrets, drones, mines and base fence: the others do not see them, and
+a guest's barricades do not stop the horde. A guest's decoy, vanish, singularity and knock-backs do not move the
+horde (their damage, stuns and freezes do). There is no friendly fire. Players show as P1 to P4 with the
+survivors' bodies (no names, no operator skins). Two players who step on the same pickup in the same instant
+both get it, and a player who joins in the middle of a wave sees every fixed pickup until the next wave.
 
 **Limits**: if the host leaves, each guest carries on alone with the horde as it was. If the host's tab is
 hidden, the horde stands still for everyone. There is no relay server, so two players on strict networks (some
-company or mobile networks) may fail to connect. A full horde costs the host about 100 kB per second per guest.
+company or mobile networks) may fail to connect. A full horde (1,300 alive) costs the host about 130 kB per second per guest.
 
 ## Files
 

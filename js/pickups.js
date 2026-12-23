@@ -1,5 +1,6 @@
 'use strict';
 // Pickups: health, armour, ammo, grenades and the two weapons hidden in the side rooms.
+// In co-op they are shared: every pickup has an id, and drops and collects are sent to the other players.
 
 const pickups = (() => {
   const KINDS = {
@@ -10,7 +11,7 @@ const pickups = (() => {
   const BOX = new THREE.BoxGeometry(1, 1, 1), RING = new THREE.RingGeometry(0.42, 0.52, 20);
   const mats = {};
   const P = { list: [], KINDS };
-  let scene = null;
+  let scene = null, seq = 0;   // seq numbers the drops made on this PC
 
   function model(kind) {
     const c = KINDS[kind].color;
@@ -31,8 +32,8 @@ const pickups = (() => {
     return { g, body };
   }
 
-  function add(kind, x, z, temp) {
-    const pk = Object.assign(model(kind), { kind, x, z, active: true, temp: !!temp, life: 22, ph: rand(6) });
+  function add(kind, x, z, temp, id) {
+    const pk = Object.assign(model(kind), { id, kind, x, z, active: true, temp: !!temp, life: 22, ph: rand(6) });
     pk.g.position.set(x, 0, z);
     scene.add(pk.g);
     P.list.push(pk);
@@ -43,10 +44,29 @@ const pickups = (() => {
   P.reset = () => {
     for (const pk of P.list) scene.remove(pk.g);
     P.list.length = 0;
-    for (const s of level.spots) add(s.kind, s.x, s.z, false);
+    seq = 0;
+    // level.spots is the same list on every PC, so its index is the shared id of a fixed pickup.
+    level.spots.forEach((s, i) => add(s.kind, s.x, s.z, false, i));
   };
-  // Enemy drop: disappears after a while.
-  P.drop = (kind, x, z) => add(kind, x, z, true);
+  // Enemy drop: disappears after a while. The seat number in the id keeps it unique without asking the host.
+  P.drop = (kind, x, z) => {
+    const id = 1000 + net.me * 100000 + seq;
+    seq = (seq + 1) % 100000;
+    net.share({ t: 'drop', id, k: kind, x, z });
+    return add(kind, x, z, true, id);
+  };
+
+  // A taken pickup: a drop leaves for good, a fixed one hides until the next refill.
+  function remove(i) {
+    const pk = P.list[i];
+    if (pk.temp) { scene.remove(pk.g); P.list.splice(i, 1); } else { pk.active = false; pk.g.visible = false; }
+  }
+  // shortcut: two players on the same pickup in the same instant both get it, one taken just as a wave starts can
+  // stay hidden for the others until the next wave, and a player who joins mid-wave does not know what was already
+  // taken until the next refill, upgrade to host-decided pickups if players notice.
+  // Co-op, from net.js: another player's kill dropped loot, or another player took a pickup.
+  P.remoteDrop = (id, kind, x, z) => { add(kind, x, z, true, id); };
+  P.take = id => { const i = P.list.findIndex(pk => pk.id === id); if (i >= 0) remove(i); };
   // New wave: every fixed pickup comes back.
   P.refill = () => { for (const pk of P.list) if (!pk.temp) { pk.active = true; pk.g.visible = true; } };
 
@@ -89,7 +109,8 @@ const pickups = (() => {
       if (!collect(pk)) continue;
       audio.pickup();
       hud.feed(KINDS[pk.kind].label, 'good');
-      if (pk.temp) { scene.remove(pk.g); P.list.splice(i, 1); } else { pk.active = false; pk.g.visible = false; }
+      net.share({ t: 'pk', id: pk.id });
+      remove(i);
     }
   };
 

@@ -31,7 +31,6 @@ const net = (() => {
   };
   const links = new Map();     // seat -> { seat, pc, ev, st, open, seen, hurt }
   const claims = new Map();    // guest: zombie id -> [id, damage, flags, dx, dz, stun, freeze], sent once a frame
-  const waiting = new Set();   // host: seats that have not picked their card yet
   let scene = null, ui = () => {}, ws = null, beat = null, base = '', left = true, note = '';
   let sendT = 0, seq = 0, lastSeq = -1, shots = 0, count = 1, watching = null, joins = 0;
 
@@ -151,7 +150,7 @@ const net = (() => {
   N.leave = text => {
     left = true;
     const open = [...links.values()];
-    links.clear(); claims.clear(); waiting.clear();   // emptied first: closing a link must not be read as the other side leaving
+    links.clear(); claims.clear();   // emptied first: closing a link must not be read as the other side leaving
     for (const l of open) { send(l, { t: 'bye' }); l.pc.close(); }
     clearInterval(beat);
     if (ws) { const s = ws; ws = null; s.close(); }
@@ -183,7 +182,6 @@ const net = (() => {
     }
     const q = N.players.get(seat);
     if (q) { hide(q); N.players.delete(seat); if (N.running) hud.feed(`PLAYER ${seat} LEFT`, 'head'); }
-    waiting.delete(seat); settle();
     room();
   }
 
@@ -246,13 +244,14 @@ const net = (() => {
   N.anyPos = () => { const t = N.targets(); return t.length ? pick(t).pos : player.pos; };
 
   // Host: the run starts for everyone with these choices.
-  N.start = cfg => { N.cfg = cfg; N.running = true; waiting.clear(); sendT = 0; all(Object.assign({ t: 'start' }, cfg)); };
+  N.start = cfg => { N.cfg = cfg; N.running = true; sendT = 0; all(Object.assign({ t: 'start' }, cfg)); };
   N.wave = (n, left, boss) => all({ t: 'wave', n, left, boss });
   N.over = won => all({ t: 'over', won });
-  // Host: the wave is cleared; everyone picks a card and the next wave waits for them (see settle).
-  N.clear = n => { waiting.clear(); waiting.add(1); for (const l of links.values()) if (l.open) waiting.add(l.seat); all({ t: 'clear', n }); };
-  N.picked = () => { if (N.host) { waiting.delete(1); settle(); } else send(links.get(1), { t: 'picked' }); };
-  function settle() { if (N.host && N.running && !waiting.size && G.wave.breakT > 4) G.wave.breakT = 4; }
+  // Host: the wave is cleared; the trader opens for everyone (the host's clock says for how long).
+  N.clear = n => all({ t: 'clear', n });
+  // A pickup taken or dropped, or the state of a horde event: to everyone else in the run. A guest's word goes to
+  // the host, who checks it and passes it on (see loot). Outside a co-op run this does nothing.
+  N.share = m => { if (N.running) { if (N.host) all(m); else send(links.get(1), m); } };
 
   // Back to the title screen: the host takes the room with it, a guest leaves the room.
   N.menu = () => {
@@ -276,7 +275,7 @@ const net = (() => {
     c[5] = Math.max(c[5], stun || 0); c[6] = Math.max(c[6], freeze || 0);
   };
   // Host: that kill belongs to a guest; score, points, ultimate charge and loot are theirs.
-  N.credit = (e, head) => send(N.by, { t: 'kill', k: e.type, h: head ? 1 : 0, x: +e.pos.x.toFixed(1), z: +e.pos.z.toFixed(1) });
+  N.credit = (e, head) => send(N.by, { t: 'kill', k: e.type, m: e.d.mi || 0, h: head ? 1 : 0, x: +e.pos.x.toFixed(1), z: +e.pos.z.toFixed(1) });
 
   // An explosion: the others see it. Only the horde's own blasts (bloaters, bosses) hurt them; there is no friendly fire.
   N.boom = (x, y, z, R, dmg, self) => {
@@ -316,8 +315,10 @@ const net = (() => {
         N.by = l;
         for (const c of m.h.slice(0, 800)) if (Array.isArray(c)) enemies.hit(c[0] | 0, num(c[1], 0, 1e5), c[2] | 0, num(c[3], -1, 1), num(c[4], -1, 1), num(c[5], 0, 6), num(c[6], 0, 12));
         N.by = null;
-      } else if (m.t === 'picked') { waiting.delete(l.seat); settle(); }
-      else if (m.t === 'boom' && N.running) {
+      } else if ((m.t === 'pk' || m.t === 'drop') && N.running) {
+        const c = loot(m, l.seat);
+        if (c) all(c, l);
+      } else if (m.t === 'boom' && N.running) {
         const b = { t: 'boom', x: num(m.x, 0, 650), y: num(m.y, -50, 100), z: num(m.z, 0, 650), R: num(m.R, 0, 30) };
         weapons.blast(b.x, b.y, b.z, b.R);
         all(b, l);
@@ -340,8 +341,8 @@ const net = (() => {
       p.damage(num(m.n, 0, 500), { x: num(m.x, 0, 650), z: num(m.z, 0, 650) });
       if (m.up && !p.dead) p.vel.y = 6;
     } else if (m.t === 'kill') {
-      const d = enemies.TYPES[m.k];
-      if (Object.hasOwn(enemies.TYPES, m.k) && d.inst) G.onKill({ type: m.k, d, inst: true, pos: { x: num(m.x, 0, 650), y: 0, z: num(m.z, 0, 650) } }, !!m.h);
+      const d = enemies.kind(m.k, m.m | 0);   // null unless it is a kind of the horde
+      if (d) G.onKill({ type: m.k, d, inst: true, pos: { x: num(m.x, 0, 650), y: 0, z: num(m.z, 0, 650) } }, !!m.h);
     } else if (m.t === 'boom') {
       const x = num(m.x, 0, 650), y = num(m.y, -50, 100), z = num(m.z, 0, 650), R = num(m.R, 0, 30), dmg = num(m.d, 0, 1000);
       weapons.blast(x, y, z, R);
@@ -349,8 +350,24 @@ const net = (() => {
       if (dmg && pd < R && level.los([x, Math.max(y, 0.5), z], pc)) p.damage(dmg * 0.45 * num(m.s, 0, 1) * (1 - pd / R), { x, z });
     } else if (m.t === 'pool') {
       if (enemies.pools.length < 70) enemies.pools.push({ x: num(m.x, 0, 650), z: num(m.z, 0, 650), t: 6, tick: 0, fire: !!m.f });
-    } else if (m.t === 'over') { if (m.won) G.winRun(); else G.lose('Everyone is down.'); }
+    } else if (m.t === 'pk' || m.t === 'drop') loot(m, 0);
+    else if (m.t === 'ev') {
+      if (['supply', 'hold', 'generator'].includes(m.k)) events.remote({ kind: m.k, x: num(m.x, 0, 650), z: num(m.z, 0, 650), r: num(m.r, 0.5, 30), t: num(m.tt, 0, 600), need: num(m.need, 0, 600), progress: num(m.p, 0, 600), hp: num(m.hp, 0, 1e5) });
+    } else if (m.t === 'evEnd') events.remoteEnd(num(m.o, 0, 2) | 0);
+    else if (m.t === 'over') { if (m.won) G.winRun(); else G.lose('Everyone is down.'); }
     else if (m.t === 'menu') { N.running = false; G.toMenu(); }
+  }
+
+  // A pickup taken ('pk') or dropped ('drop') on another PC: checked, applied here, and returned clean so the host
+  // can pass it on. seat: the guest it came from (its drops must carry ids from its own range), 0 on a guest.
+  function loot(m, seat) {
+    const id = m.id | 0;
+    if (m.t === 'pk') { pickups.take(id); return { t: 'pk', id }; }
+    // Only what a kill in the horde drops (all of it expires), so nobody can litter the map for good.
+    if (!['ammo', 'health', 'grenade'].includes(m.k) || pickups.list.length > 300 || id < 1000 || (seat && Math.floor((id - 1000) / 100000) !== seat)) return null;
+    const c = { t: 'drop', id, k: m.k, x: num(m.x, 0, 650), z: num(m.z, 0, 650) };
+    pickups.remoteDrop(c.id, c.k, c.x, c.z);
+    return c;
   }
 
   function onState(l, v) {
@@ -362,7 +379,9 @@ const net = (() => {
     if (lastSeq >= 0 && (ahead === 0 || ahead > 0x8000)) return;
     lastSeq = s;
     const w = G.wave;
-    w.n = v.getUint8(3); w.left = v.getUint16(4, true); w.breakT = v.getUint8(6);
+    const n = v.getUint8(3);
+    if (w.n !== n || !w.str) w.str = G.strength(n);   // how strong the dead are this wave: needed to read their health
+    w.n = n; w.left = v.getUint16(4, true); w.breakT = v.getUint8(6);
     const np = v.getUint8(7), here = new Set();
     let o = 8;
     for (let i = 0; i < np; i++, o += 12) {
@@ -373,22 +392,22 @@ const net = (() => {
     for (const q of [...N.players.values()]) if (!here.has(q.seat)) { hide(q); N.players.delete(q.seat); hud.feed(`PLAYER ${q.seat} LEFT`, 'head'); }
     const nz = v.getUint16(o, true);
     o += 2;
-    for (let i = 0; i < nz; i++, o += 9) {
+    for (let i = 0; i < nz; i++, o += 10) {
       const b = v.getUint8(o + 7);
-      enemies.sync(v.getUint16(o, true), b & 63, v.getUint16(o + 2, true) / 100, v.getUint16(o + 4, true) / 100, v.getUint8(o + 6) / 255 * 6.2832, v.getUint8(o + 8) / 255, !!(b & 128), !!(b & 64), s);
+      enemies.sync(v.getUint16(o, true), b & 63, v.getUint16(o + 2, true) / 100, v.getUint16(o + 4, true) / 100, v.getUint8(o + 6) / 255 * 6.2832, v.getUint8(o + 8) / 255, !!(b & 128), !!(b & 64), s, v.getUint8(o + 9));
     }
     enemies.syncEnd(s);
   }
 
   // ---- every frame ------------------------------------------------------------------------------
 
-  // Host: wave, every player and every living zombie in one packet. 9 bytes a zombie: id, x, z, facing, kind and
+  // Host: wave, every player and every living zombie in one packet. 10 bytes a zombie: id, x, z, facing, kind and
   // flags (frozen, the Titan's foot is up), health as a fraction.
   function snapshot(fired) {
     const zs = enemies.list, ps = [...N.players.values()], w = G.wave, p = player;
     let nz = 0;
     for (const e of zs) if (e.inst && !e.dead) nz++;
-    const buf = new ArrayBuffer(10 + (ps.length + 1) * 12 + nz * 9), v = new DataView(buf);
+    const buf = new ArrayBuffer(10 + (ps.length + 1) * 12 + nz * 10), v = new DataView(buf);
     seq = seq + 1 & 0xffff;
     v.setUint8(0, 2); v.setUint16(1, seq, true); v.setUint8(3, num(w.n, 0, 255)); v.setUint16(4, num(w.left, 0, 65535), true); v.setUint8(6, num(Math.ceil(w.breakT), 0, 255)); v.setUint8(7, ps.length + 1);
     let o = 8;
@@ -401,7 +420,8 @@ const net = (() => {
       v.setUint8(o + 6, ((e.yaw % 6.2832 + 6.2832) % 6.2832) / 6.2832 * 255);
       v.setUint8(o + 7, e.d.ix | (e.frozen > 0 ? 128 : 0) | (e.stompT > 0 ? 64 : 0));
       v.setUint8(o + 8, num(Math.ceil(e.hp / e.maxHp * 255), 1, 255));
-      o += 9;
+      v.setUint8(o + 9, e.d.mi || 0);
+      o += 10;
     }
     for (const l of links.values()) if (l.open && l.st.readyState === 'open' && l.st.bufferedAmount < 2e5) l.st.send(buf);
   }
