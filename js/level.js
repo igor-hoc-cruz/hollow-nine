@@ -10,6 +10,8 @@ const level = (() => {
   // S enemy vent  P player start  L lamp  l flickering emergency lamp
   // h health  a ammo  r armour  g grenade  G shotgun  N rifle  A arc thrower
   // 1 2 3 sealed doors  x y z power switches (which door each opens is in the map's objectives)
+  // w water  X part of something drawn from the map's own lists (the harbour's containers, crane legs, water tower)
+  const SOLID = '#cCbptd123ToWwX';
 
   // Map 1 is typed row by row: west room (6 tiles) | divider | centre (17 tiles) | divider | east room (6 tiles).
   const ROWS = [
@@ -120,6 +122,106 @@ const level = (() => {
     });
   }
 
+  // Which tiles of a row map can be walked to from its P tile. The border is solid, so no step leaves the map.
+  function reach(rows) {
+    const W = rows[0].length, pz = rows.findIndex(r => r.includes('P')), seen = new Uint8Array(W * rows.length), q = [pz * W + rows[pz].indexOf('P')];
+    seen[q[0]] = 1;
+    for (let k = 0; k < q.length; k++) for (const d of [-1, 1, -W, W]) {
+      const j = q[k] + d;
+      if (!seen[j] && !SOLID.includes(rows[j / W | 0][j % W])) { seen[j] = 1; q.push(j); }
+    }
+    return seen;
+  }
+
+  // Harbour: water down the whole east side behind a wide bare quay with gantry cranes, a container yard of long
+  // lanes in the middle, warehouses and lorry parks inland. The rows carry what blocks the way; the lists returned
+  // with them say what the builder draws on the X tiles (all in tiles).
+  function harbourPlan(n, seed) {
+    const R = rng(seed), ri = (a, b) => a + Math.floor(R() * (b - a + 1)), mid = n >> 1, area = n * n;
+    const sea = n - 18, quay = sea - 16, yard = 78;   // first column of the water, of the open quay, of the container yard
+    const stacks = [], sheds = [], cranes = [], lots = [], exit = [sea + 4, mid], tower = [yard - 4, mid];   // the tower: on the road between yard and warehouses
+    const rows = grid(n, n, m => {
+      for (let z = 0; z < n; z++) m.h(z, sea, n - 1, 'w');
+      for (const z of [52, mid, n - 53]) for (let i = -2; i <= 2; i++) m.h(z + i, sea, sea + 5, '.');   // three short piers; the way out is on the middle one
+      for (const z of [28, 80, n - 81, n - 29]) {                                                        // gantry cranes astride the quay
+        cranes.push([quay + 5, sea - 3, z - 3, z + 3]);
+        for (const x of [quay + 5, sea - 3]) { m.put(x, z - 3, 'X'); m.put(x, z + 3, 'X'); }
+      }
+      for (let i = -1; i <= 1; i++) m.put(tower[0] - 1, tower[1] + i, 'XXX');
+
+      // Container yard: blocks with avenues between them. A block's rows all lie the same way, one or two containers
+      // thick and a lane apart, broken now and then by a gap two tiles wide to cut through. Nothing stands near the start.
+      const plaza = (x, z) => Math.abs(x - mid) < 17 && Math.abs(z - mid) < 17;
+      for (let z = 7; z < n - 7;) {
+        let bh = ri(26, 40);
+        if (n - 7 - z - bh < 20) bh = n - 7 - z;
+        for (let x = yard; x < quay - 4;) {
+          let bw = ri(20, 32);
+          if (quay - 4 - x - bw < 16) bw = quay - 4 - x;
+          const vert = R() < 0.5, t = ri(1, 2), lane = ri(3, 4);   // vert: the rows run north-south
+          for (let a = 0; a + t <= (vert ? bw : bh); a += t + lane) {
+            const tall = R() < 0.35;
+            for (let b = 0; b + 3 <= (vert ? bh : bw);) {
+              if (R() < 0.16) { b += 2; continue; }
+              for (let i = 0; i < t; i++) {
+                const cx = vert ? x + a + i : x + b, cz = vert ? z + b : z + a + i;
+                if (plaza(cx, cz) || plaza(vert ? cx : cx + 2, vert ? cz + 2 : cz)) continue;
+                for (let j = 0; j < 3; j++) m.put(vert ? cx : cx + j, vert ? cz + j : cz, 'X');
+                stacks.push([cx, cz, vert, R() < (tall ? 0.7 : 0.12) ? 3 : 2]);   // never one high: nobody climbs out of reach of the dead
+              }
+              b += 3;
+            }
+          }
+          x += bw + ri(5, 7);
+        }
+        z += bh + ri(5, 7);
+      }
+
+      // Inland: lots on a street grid. Half are warehouses, the rest lorry parks and junk lots.
+      for (let z = 7; z < n - 7;) {
+        let bh = ri(18, 26);
+        if (n - 7 - z - bh < 14) bh = n - 7 - z;
+        for (let x = 6; x < yard - 7;) {
+          let bw = ri(24, 34);
+          if (yard - 7 - x - bw < 16) bw = yard - 7 - x;
+          lots.push([x, z, bw, bh]);
+          x += bw + ri(5, 7);
+        }
+        z += bh + ri(5, 7);
+      }
+      for (const l of lots) {
+        const [x, z, w, h] = l, roll = R();
+        if (roll < 0.5) {
+          for (let i = 0; i < h; i++) m.h(z + i, x, x + w - 1);
+          sheds.push(l);
+        } else if (roll < 0.8) {
+          for (let pz = z + 2; pz < z + h - 1; pz += 5) for (let px = x + 2; px < x + w - 2; px += 3) if (R() < 0.3) m.put(px, pz, 'C');   // lorries left in rows
+        } else for (let i = 0; i < w * h * 0.04; i++) m.on(x + ri(0, w - 1), z + ri(0, h - 1), R() < 0.8 ? 'c' : 'b');
+      }
+
+      furnish(m, n, R, { k: 40, a: area / 700 | 0, h: area / 1400 | 0, r: area / 2800 | 0, g: area / 1700 | 0 });
+      // Junk, wrecks and barrels: thick inland, thinner among the containers, none on the quay or round the base and its gates.
+      const strew = (x0, x1, count, ch) => {
+        for (let i = 0; i < count; i++) { const x = ri(x0, x1), z = ri(2, n - 3); if (Math.abs(x - mid) > 9 || Math.abs(z - mid) > 9) m.on(x, z, ch); }
+      };
+      strew(1, yard - 1, 110, 'c'); strew(1, yard - 1, 22, 'C'); strew(1, yard - 1, 30, 'b');
+      strew(yard, quay - 1, 50, 'c'); strew(yard, quay - 1, 8, 'C'); strew(yard, quay - 1, 30, 'b');
+    }).map(r => [...r]);
+
+    // Every open tile must be walkable from the start. A pocket shut in by scattered junk is filled with junk;
+    // anything bigger, or no way to the exit or to the ring where the trader sets up (28 to 46 m out), is a broken layout.
+    const seen = reach(rows), lost = [];
+    let stall = 0;
+    for (let i = 0; i < area; i++) {
+      const d = Math.hypot(i % n - mid, (i / n | 0) - mid);
+      if (seen[i]) stall += d > 14 && d < 23;
+      else if (!SOLID.includes(rows[i / n | 0][i % n])) lost.push(i);
+    }
+    if (lost.length > 40 || stall < 100 || !seen[exit[1] * n + exit[0]]) throw new Error(`harbour map: ${lost.length} tiles sealed off, ${stall} tiles for the trader, exit ${seen[exit[1] * n + exit[0]] ? 'open' : 'cut off'}`);
+    for (const i of lost) rows[i / n | 0][i % n] = 'c';
+    return { rows: rows.map(r => r.join('')), sea, exit, stacks, sheds, cranes, tower };
+  }
+
   const BIG = 219;   // tiles per side of a huge map: about ten times the floor of the first horde map
 
   const MAPS = {
@@ -134,6 +236,7 @@ const level = (() => {
     depot: { name: 'The Depot', horde: true, big: true, theme: 'indoor', exit: [BIG >> 1, 3], rows: cityRows(BIG, 91, true), objectives: [] },
     city: { name: 'The Open City', horde: true, big: true, open: true, theme: 'city', exit: [BIG - 2, BIG >> 1], rows: cityRows(BIG, 407, false), objectives: [] },
     forest: { name: 'The Forest', horde: true, big: true, open: true, theme: 'forest', exit: [BIG >> 1, BIG - 2], rows: forestRows(BIG, 77), objectives: [] },
+    harbour: { name: 'The Harbour', horde: true, big: true, open: true, theme: 'harbour', ...harbourPlan(BIG, 613), objectives: [] },
     // Defend the wall: a long open field. The dead start far to the north and walk straight at a low wall;
     // shoot them down before they tear it apart (W tiles are wall segments with their own health).
     wall: {
@@ -245,11 +348,10 @@ const level = (() => {
     },
   };
 
-  const SOLID = '#cCbptd123ToW';
   const SPOTS = { h: 'health', a: 'ammo', r: 'armor', g: 'grenade', G: 'shotgun', N: 'rifle', A: 'arc' };
 
   const L = {
-    MAPS, key: '', name: '', horde: false, big: false, open: false, theme: 'indoor', wallZ: 0, ceil: WALL_H, exit: null, W: 0, H: 0, MAP: [], objectives: [],
+    MAPS, key: '', name: '', horde: false, big: false, open: false, theme: 'indoor', wallZ: 0, sea: 0, ceil: WALL_H, exit: null, W: 0, H: 0, MAP: [], objectives: [],
     barricades: new Map(),   // nav cell -> { cell, hp, max, mesh, col, wall }: player-built cover and the segments of the last wall
     wallCells: [],
     colliders: [],          // { lo: [x,y,z], hi: [x,y,z], barrel? }
@@ -316,10 +418,14 @@ const level = (() => {
 
   // ---- ray casts and collision --------------------------------------------
 
+  // True over the harbour's water: no ground there for a shot to land on (or for a scorch mark to lie on).
+  L.wet = (x, z) => { const i = L.sea ? L.cell(x, z) : -1; return i >= 0 && L.MAP[i / L.W | 0][i % L.W] === 'w'; };
+
   // o and d are [x, y, z]; d must be normalised. Returns { t, n: [x,y,z], box } or null.
   L.raycast = (o, d, maxT = 200) => {
     let best = null, bt = maxT;
     for (const b of L.colliders) {
+      if (b.water) continue;   // the quay edge stops feet and wheels, not shots
       let t0 = 0, t1 = bt, ax = -1, sg = 0, miss = false;
       for (let a = 0; a < 3; a++) {
         if (Math.abs(d[a]) < 1e-9) {
@@ -337,7 +443,7 @@ const level = (() => {
       best = { t: t0, n: [0, 0, 0], box: b };
       best.n[ax] = sg;
     }
-    if (d[1] < -1e-9) { const t = -o[1] / d[1]; if (t < bt) { bt = t; best = { t, n: [0, 1, 0], box: null }; } }
+    if (d[1] < -1e-9) { const t = -o[1] / d[1]; if (t < bt && !L.wet(o[0] + d[0] * t, o[2] + d[2] * t)) { bt = t; best = { t, n: [0, 1, 0], box: null }; } }
     if (d[1] > 1e-9) { const t = (L.ceil - o[1]) / d[1]; if (t < bt) { bt = t; best = { t, n: [0, -1, 0], box: null }; } }
     return best;
   };
@@ -437,6 +543,20 @@ const level = (() => {
     g.globalAlpha = 1;
     speckle(g, s, 1800, 0.12);
   });
+  // A shipping container's side, near white so each one can be tinted its own colour.
+  const contTex = () => tex(256, (g, s) => {
+    g.fillStyle = '#d9d8d2'; g.fillRect(0, 0, s, s);
+    for (let x = 0; x < s; x += 16) { g.fillStyle = 'rgba(0,0,0,0.26)'; g.fillRect(x, 0, 5, s); g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(x + 8, 0, 3, s); }   // corrugation
+    g.fillStyle = '#84847e'; g.fillRect(0, 0, s, 12); g.fillRect(0, s - 14, s, 14); g.fillRect(0, 0, 7, s); g.fillRect(s - 7, 0, 7, s);                                  // frame
+    g.fillStyle = '#f2f1ea'; g.fillRect(s * 0.62, s * 0.2, s * 0.26, s * 0.13);
+    g.fillStyle = '#3a3a36'; g.font = 'bold 15px monospace'; g.fillText('HLW 9', s * 0.64, s * 0.3);
+    speckle(g, s, 1400, 0.14);
+    for (let i = 0; i < 12; i++) {                                                        // rust running down from the top rail
+      const x = Math.random() * s, h = 30 + Math.random() * 110, gr = g.createLinearGradient(0, 10, 0, 10 + h);
+      gr.addColorStop(0, 'rgba(70,30,12,0.6)'); gr.addColorStop(1, 'rgba(70,30,12,0)');
+      g.fillStyle = gr; g.fillRect(x, 10, 3 + Math.random() * 7, h);
+    }
+  });
   const doorTex = () => tex(128, (g, s) => {
     g.fillStyle = '#3a3f44'; g.fillRect(0, 0, s, s);
     for (let i = -s; i < s * 2; i += 28) {                                                // diagonal hazard stripes
@@ -466,6 +586,8 @@ const level = (() => {
       barricade: std({ map: crateTex(), color: 0xb0a080 }),
       coat: std({ color: 0x8a8d84 }), skin: std({ color: 0x8c7a6c }), gore: std({ color: 0x3a0806, roughness: 0.4 }),
       beacon: new THREE.MeshBasicMaterial({ color: 0xffd24d, transparent: true, opacity: 0.22, depthWrite: false }),
+      cont: std({ map: contTex(), metalness: 0.3, roughness: 0.7 }), paint: std({ color: 0xffffff, metalness: 0.2 }),
+      water: std({ color: 0x0a1820, metalness: 0.6, roughness: 0.25, flatShading: false }),
     };
   }
 
@@ -498,6 +620,73 @@ const level = (() => {
     root.add(g);
   }
 
+  // The harbour's own scenery, from the lists made with its rows: water, quay wall and piers, container stacks, cranes,
+  // warehouse roofs and doors, the water tower. Containers are one instanced mesh, every plain box another.
+  function dock(def, sx, sz) {
+    const lx = def.sea * CELL, R = rng(11), o = new THREE.Object3D(), col = new THREE.Color();
+    const CONC = 0x6f716e, DARK = 0x1c1f22, ROOF = 0x2b2e31, DOOR = 0x3f5a70, parts = [];   // a part: [x, underside, z, width, height, depth, colour, tilt]
+    // The water lies under the whole map and far beyond it, so no gap ever shows past the outer walls.
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), M.water);
+    sea.rotation.x = -Math.PI / 2; sea.position.set(sx / 2, -1.3, sz / 2); root.add(sea);
+
+    // One water collider per stretch of rows with the same water line. They reach far past the map, so whatever
+    // ends up inside one is pushed back to the quay and never out to sea. A stretch that starts further out is a pier.
+    const runs = [];
+    L.MAP.forEach((row, z) => { const x = row.indexOf('w'), r = runs[runs.length - 1]; if (r && r[0] === x) r[2] = z + 1; else runs.push([x, z, z + 1]); });
+    runs.forEach(([x, z0, z1], i) => {
+      L.colliders.push({ lo: [x * CELL, -9, i ? z0 * CELL : -1e4], hi: [1e4, L.ceil, i < runs.length - 1 ? z1 * CELL : 1e4], water: true });
+      if (x > def.sea) parts.push([(lx + 0.6 + x * CELL) / 2, -3, (z0 + z1) * CELL / 2, x * CELL - lx - 0.6, 3, (z1 - z0) * CELL, CONC]);
+    });
+    parts.push([lx + 0.3, -3, sz / 2, 0.6, 3, sz, CONC]);                                                                                  // quay wall
+    for (let z = 3; z < sz; z += 10) if (L.wet(lx + 1, z)) parts.push([lx + 0.3, 0, z, 0.4, 0.5, 0.4, DARK]);                              // bollards
+    for (const x of def.cranes[0].slice(0, 2)) parts.push([(x + 0.5) * CELL, 0, sz / 2, 0.2, 0.03, sz - 2 * CELL, DARK]);                  // crane rails
+
+    const PAINT = [0x8a3324, 0x8a3324, 0x2c4f73, 0x2c4f73, 0x3f6b4a, 0xb5622b, 0xb89a3a, 0x8a8f92, 0xc4c6c0, 0x2f6f73];
+    const cont = new THREE.InstancedMesh(BOX, M.cont, def.stacks.reduce((n, s) => n + s[3], 0));
+    let ci = 0;
+    for (const [cx, cz, vert, h] of def.stacks) {
+      const w = (vert ? 1 : 3) * CELL, d = (vert ? 3 : 1) * CELL, x = cx * CELL + w / 2, z = cz * CELL + d / 2;
+      for (let i = 0; i < h; i++) {
+        o.position.set(x, i * 2.6 + 1.3, z); o.scale.set(w - 0.1, 2.56, d - 0.1); o.updateMatrix();
+        cont.setMatrixAt(ci, o.matrix); cont.setColorAt(ci++, col.set(PAINT[R() * PAINT.length | 0]));
+      }
+      L.colliders.push({ lo: [x - w / 2, 0, z - d / 2], hi: [x + w / 2, h * 2.6, z + d / 2] });
+    }
+    cont.castShadow = cont.receiveShadow = true; root.add(cont);
+
+    // Gantry cranes, each its own colour to steer by: four legs astride the quay, a boom far out over the water.
+    def.cranes.forEach(([xw, xe, za, zb], i) => {
+      const x0 = (xw + 0.5) * CELL, x1 = (xe + 0.5) * CELL, z0 = (za + 0.5) * CELL, z1 = (zb + 0.5) * CELL, xc = (x0 + x1) / 2, zc = (z0 + z1) / 2;
+      const c = [0xa5431f, 0xb48a1e, 0x2f5d7c, 0x9a9d98][i % 4], stay = (ax, ay, bx, by) => [(ax + bx) / 2, (ay + by) / 2, zc, Math.hypot(bx - ax, by - ay), 0.35, 0.35, DARK, Math.atan2(by - ay, bx - ax)];
+      for (const x of [x0, x1]) {
+        for (const z of [z0, z1]) { parts.push([x, 0, z, 1.4, 26, 1.4, c]); L.colliders.push({ lo: [x - 0.7, 0, z - 0.7], hi: [x + 0.7, 26, z + 0.7] }); }
+        parts.push([x, 5, zc, 1, 1.2, z1 - z0, c], [x, 24.6, zc, 1.2, 1.4, z1 - z0 + 1.4, c]);
+      }
+      for (const z of [z0, z1]) parts.push([xc, 13, z, x1 - x0, 1, 0.9, c], [xc, 24.6, z, x1 - x0, 1.4, 1.2, c]);
+      for (const z of [zc - 2.4, zc + 2.4]) parts.push([xc + 9, 26, z, x1 - x0 + 42, 1.6, 1, c], [x1 - 1, 27.6, z, 0.9, 12, 0.9, c]);   // boom girders, mast
+      parts.push([x1 - 1, 39.6, zc, 0.9, 0.8, 5.7, c], stay(x1 - 1, 39.6, x1 + 29, 27.6), stay(x0 - 11, 27.6, x1 - 1, 39.6));
+      parts.push([x0 + 1, 27.6, zc, 8, 4, 6.6, 0xb9bdb8], [x1 + 12, 23.2, zc, 3, 2.6, 3.4, DARK]);                                      // machinery house, driver's cab
+    });
+
+    for (const [x, z, w, h] of def.sheds) {
+      const cx = (x + w / 2) * CELL, cz = (z + h / 2) * CELL;
+      parts.push([cx, 13, cz, w * CELL + 1.6, 0.5, h * CELL + 1.6, ROOF], [cx, 13.5, cz, w * CELL * 0.45, 0.9, h * CELL + 1.6, ROOF]);
+      for (let i = 4; i < w - 3; i += 8) for (const side of [-1, 1]) parts.push([(x + i) * CELL, 0, cz + side * (h * CELL / 2 + 0.05), 5, 5.5, 0.12, DOOR]);   // roller doors
+    }
+
+    const tx = (def.tower[0] + 0.5) * CELL, tz = (def.tower[1] + 0.5) * CELL, tower = assets.clone('tower', 22);
+    if (tower) { tower.position.set(tx, 0, tz); root.add(tower); }
+    else { for (const [a, b] of [[-2.3, -2.3], [2.3, -2.3], [-2.3, 2.3], [2.3, 2.3]]) parts.push([tx + a, 0, tz + b, 0.5, 15, 0.5, DARK]); parts.push([tx, 15, tz, 5.6, 6, 5.6, 0x7a4a2c]); }
+    L.colliders.push({ lo: [tx - 3, 0, tz - 3], hi: [tx + 3, 22, tz + 3] });
+
+    const all = new THREE.InstancedMesh(BOX, M.paint, parts.length);
+    parts.forEach(([x, y, z, w, h, d, c, tilt], i) => {
+      o.position.set(x, y + h / 2, z); o.scale.set(w, h, d); o.rotation.z = tilt || 0; o.updateMatrix();
+      all.setMatrixAt(i, o.matrix); all.setColorAt(i, col.set(c));
+    });
+    all.castShadow = all.receiveShadow = true; root.add(all);
+  }
+
   // Builds (or rebuilds) a map. Also used to reset the level for a new run.
   L.load = key => {
     const def = MAPS[key] || MAPS.depot, MAP = def.rows, W = MAP[0].length, H = MAP.length;
@@ -508,7 +697,7 @@ const level = (() => {
     M = M || materials();
     Object.assign(L, {
       key: MAPS[key] ? key : 'depot', name: def.name, horde: !!def.horde, W, H, MAP, objectives: def.objectives,
-      big: !!def.big, open: !!def.open, theme: def.theme || 'indoor', wallZ: def.wallZ || 0, ceil: def.open ? 60 : WALL_H,
+      big: !!def.big, open: !!def.open, theme: def.theme || 'indoor', wallZ: def.wallZ || 0, sea: def.sea || 0, ceil: def.open ? 60 : WALL_H,
       segHp: def.wallZ ? 500 : 400,   // health of one segment of the last wall, or of the base's fence
       barricades: new Map(), wallCells: [],
       exit: def.exit ? { x: (def.exit[0] + 0.5) * CELL, z: (def.exit[1] + 0.5) * CELL } : null,   // where a horde run is extracted
@@ -519,10 +708,11 @@ const level = (() => {
 
     const sx = W * CELL, sz = H * CELL;
     M.floor.map.repeat.set(sx / 4, sz / 4);
-    const ground = { forest: M.grass, field: M.grass, city: M.asphalt }[L.theme] || M.floor;
-    ground.map.repeat.set(sx / 4, sz / 4);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz), ground);
-    floor.rotation.x = -Math.PI / 2; floor.position.set(sx / 2, 0, sz / 2); floor.receiveShadow = true; root.add(floor);
+    const ground = { forest: M.grass, field: M.grass, city: M.asphalt, harbour: M.asphalt }[L.theme] || M.floor;
+    const lx = L.sea ? L.sea * CELL : sx;   // the harbour's ground ends at the quay edge
+    ground.map.repeat.set(lx / 4, sz / 4);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(lx, sz), ground);
+    floor.rotation.x = -Math.PI / 2; floor.position.set(lx / 2, 0, sz / 2); floor.receiveShadow = true; root.add(floor);
     if (!L.open) {   // open maps have sky instead of a roof
       const ceil = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz), M.ceil);
       ceil.rotation.x = Math.PI / 2; ceil.position.set(sx / 2, WALL_H, sz / 2); root.add(ceil);
@@ -565,13 +755,15 @@ const level = (() => {
     const crowns = pineG ? null : new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.7, 0), M.leaf, nT);
     const rocks = rockG ? new THREE.InstancedMesh(rockG, assets.mat('rocks'), nO) : new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.9, 0), M.rock, nO);
     for (const m of [trunks, crowns, rocks]) if (m) { m.castShadow = true; root.add(m); }
-    const street = L.theme === 'city' && assets.models.sports;   // open city: crate stacks become wrecks, crates street junk
+    const street = (L.theme === 'city' || L.theme === 'harbour') && assets.models.sports;   // open city and harbour: crate stacks become wrecks, crates street junk
+    const wrecks = L.sea ? ['lorry', 'lorry', 'truck', 'sports'] : ['truck', 'sports', 'lorry'];
+    const junk = L.sea ? ['pallet', 'pallet', 'cinder', 'barrier', 'tyres', 'plastic', 'trash'] : ['barrier', 'tyres', 'plastic', 'trash', 'hydrant', 'couch', 'pallet', 'cinder'];
     const depot = L.big && L.theme === 'indoor' && assets.models.crateRed;   // the huge depot: crate stacks become shipping containers
 
     const stainAt = [];
     for (let cz = 0; cz < H; cz++) for (let cx = 0; cx < W; cx++) {
       const ch = MAP[cz][cx], x = (cx + 0.5) * CELL, z = (cz + 0.5) * CELL;
-      if (ch === '.' || ch === '#') continue;
+      if ('.#wX'.includes(ch)) continue;
       if (ch === 'T') {
         const ox = rand(-0.4, 0.4), oz = rand(-0.4, 0.4), k = rand(0.8, 1.35);
         dummy.rotation.set(0, rand(6.28), 0);
@@ -597,7 +789,7 @@ const level = (() => {
       else if (ch === 'k') { corpse(x, z); stainAt.push([x, z]); }
       else if ((street && (ch === 'c' || ch === 'C')) || (depot && ch === 'C')) {
         // A wrecked car (with a cone or two beside it) or street junk; the collider stays the size of the tile.
-        const car = ch === 'C', m = assets.clone(depot ? pick(['crateRed', 'crateGreen']) : car ? pick(['truck', 'sports', 'lorry']) : pick(['barrier', 'tyres', 'plastic', 'trash', 'hydrant', 'couch', 'pallet', 'cinder']), car ? 3.8 : 1.8);
+        const car = ch === 'C', m = assets.clone(depot ? pick(['crateRed', 'crateGreen']) : car ? pick(wrecks) : pick(junk), car ? 3.8 : 1.8);
         m.position.set(x, 0, z); m.rotation.y = car && !depot ? rand(6.28) : Math.round(rand(4)) * Math.PI / 2;
         root.add(m);
         L.colliders.push({ lo: [x - 0.9, 0, z - 0.9], hi: [x + 0.9, depot ? 1.7 : car ? 1.5 : 1.2, z + 0.9] });
@@ -657,6 +849,7 @@ const level = (() => {
       }
     }
     for (const id in L.doors) { const d = L.doors[id]; d.x /= d.parts.length; d.z /= d.parts.length; }
+    if (L.sea) dock(def, sx, sz);
 
     // The huge maps start with a base: a square of barricades round the start, with a gate in the middle of each side.
     if (L.big) {

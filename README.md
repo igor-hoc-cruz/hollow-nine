@@ -3,13 +3,18 @@
 A first-person horror shooter for the browser, with two ways to play and three difficulty levels:
 
 - **Horde**: thousands of slow, melee-only zombies per run, up to 800 alive at once (400 on Low graphics, 1,200 on
-  High), in fifteen kinds (armoured, burning, acid-leaking, screamers that raise more, and so on) plus a boss every
-  second wave. They close in as a pack: they head for where you are going, come from more than one street, and
+  High), in fifteen kinds (armoured, burning, acid-leaking, screamers that raise more, and so on) plus six bosses over
+  the eight waves. They close in as a pack: they head for where you are going, come from more than one street, and
   lunge when you are nearly in reach. You pick one of five agents, each with an ultimate and a choice of two
   abilities for Q and two for E (title screen). From wave 2 each wave brings an event (supply drop, hold the
   zone, defend the generator, rescue a survivor); points buy crowd weapons, barricades, turrets and turret
   upgrades between waves; the last wave ends with a run to the extraction point.
-  Maps: The Depot, The Open City and The Forest are 438 m a side (the dead rise all around you there);
+  Bosses never shoot: each has an attack it warns you of on the ground. The Gravemaw charges down a lane it marks
+  and later leaps onto a ring; the Rotbloom roots itself and swells spore pools under anyone within sixteen metres of it.
+  Shooting the dead in the legs makes them stumble and limp, a headshot snaps them back, and a heavy hit floors
+  them; a crowd holding on to you slows you down.
+  Maps: The Depot, The Open City, The Forest and The Harbour are 438 m a side (the dead rise all around you
+  there; the harbour has container lanes, bare quays and a water side they cannot come from);
   The Rail Yard and The Old Depot are the smaller ones.
 - **Defend the Wall**: a long open field. The dead start far to the north and walk straight at a low wall. Shoot
   them down before they tear it apart; once a segment falls they pour through the gap.
@@ -37,7 +42,9 @@ A first-person horror shooter for the browser, with two ways to play and three d
   ultimate that 200 kills charge. All 120 are rows of one table at the top of `js/abilities.js`.
 - **XP and the skill tree**: every kill gives XP. The first skill point takes 10 XP, and each one after takes 1.2
   times as much. L opens the tree: 51 nodes in three branches (Survival, Tactics, Assault) that start at one root and
-  meet at the top. A node needs the node below it. You start with no skills: the first unlocks with 10 points spent,
+  meet at the top, different for every subclass. A node needs the node it grows from. Each skill has a power node,
+  a mastery node and four modifiers that change what it does (more bolts, a wider blast, an extra drone, a second
+  dash). You start with no skills: the first unlocks with 10 points spent,
   then 20, 30 and 40. The last node takes points for ever: each adds 1% health, armour and ammunition and 0.5% weapon
   and skill power.
 - **Summons**: a skill's mastery node makes its drones, turrets, androids and hounds stay for good; casting again
@@ -45,6 +52,8 @@ A first-person horror shooter for the browser, with two ways to play and three d
   (area damage); its ultimate sends three flame drones off to hunt.
 - **Models**: each of the 24 weapons has its own model, the special dead and the bosses wear bigger bodies, the
   android is a walking mech, and the title screen shows the chosen operator in its colours.
+- **Loading and frame rate**: the big models a run can start without arrive after the title screen is ready. If a
+  run stays under 40 frames a second the picture is drawn at a lower resolution until there is room again.
 - **Money and the trader**: every kill pays. Between waves the trader (marked `$$$` on the radar; a walk away on the
   huge maps) sells weapons, ammunition, medkits, armour, mines, barricades and turrets for 50 seconds; Enter calls
   the next wave sooner.
@@ -60,8 +69,9 @@ A first-person horror shooter for the browser, with two ways to play and three d
 Runs pay credits for permanent unlocks in the armoury; records are kept per map and difficulty; a daily
 challenge adds two modifiers for double credits.
 - **Rules** (title screen, horde maps): Standard (8 waves), Endless (the horde keeps growing and every wave past
-  the eighth brings a boss), Boss rush (the four bosses in a row), and three missions on the huge maps: hold the
-  base for four minutes, clear a sleeping nest at a beacon, or drive the pickup to a beacon across the map.
+  the eighth brings a boss), Boss rush (the six bosses in a row), and four missions on the huge maps: hold the
+  base for four minutes, clear a sleeping nest at a beacon, drive the pickup to a beacon across the map, or light
+  three beacons, each further out, by standing twenty seconds beside each.
 - **Controller and touch**: a standard controller plays the whole game (left stick move, right stick look with a
   light aim assist, triggers aim and fire, A jump, B crouch or slide, X reload, Y use, LB ability Q, RB grenade,
   d-pad weapons, ultimate and mine, Start pause). On a touch screen a stick and round buttons appear.
@@ -112,7 +122,7 @@ Two to four players fight the same horde. There is no game server: the browsers 
 - **Guests**: open the invite link, or type the same code and press JOIN. A guest who joins in the middle of a run
   drops straight into it.
 - The host's map, difficulty and weather rule the run. Co-op plays the horde maps (The Depot, The Open City, The
-  Forest, The Rail Yard, The Old Depot) with the standard eight waves; any other choice becomes The Depot.
+  Forest, The Harbour, The Rail Yard, The Old Depot) with the standard eight waves; any other choice becomes The Depot.
 - The dead go for the nearest living player. A player who falls watches through a team mate's eyes and gets up
   beside them 30 seconds later with half health. The run is lost when everyone is down at the same moment.
 - After each wave the trader opens for everyone for 50 seconds; the host can call the next wave sooner with Enter.
@@ -186,7 +196,7 @@ FPS.fire(true);              // hold the trigger
 FPS.info();                  // state, wave, health, ammo, score
 FPS.G.god = true;            // ignore damage
 FPS.use();                   // throw the objective's switch when next to it
-FPS.G.settings.map = 'deepstore'; FPS.start();   // maps: 'depot', 'city', 'forest', 'wall', 'yard', 'depotOld' (horde), 'containment', 'deepstore'
+FPS.G.settings.map = 'deepstore'; FPS.start();   // maps: 'depot', 'city', 'forest', 'harbour', 'wall', 'yard', 'depotOld' (horde), 'containment', 'deepstore'
 FPS.cast(1);                 // a skill: 1, 2, 3 or 4 (the ultimate)
 FPS.buy('smg');              // the trader: a weapon line's next tier, or 'ammo', 'med', 'armor', 'mines', 'bars', 'turret'
 FPS.spend(0);                // a skill point on a tree node, by id (0 is the root; FPS.abilities.TREE lists them)
@@ -194,7 +204,7 @@ FPS.G.settings.op = 'volt'; FPS.G.settings.subs = { volt: 'rail' }; FPS.start();
 FPS.build('bar');            // or 'turret': place what was bought
 FPS.vehicle.use();           // get in or out of a vehicle, or on or off a gun, when one is in reach
 FPS.G.settings.weather = 'storm'; FPS.start();   // 'clear', 'night', 'fog', 'rain', 'storm'
-FPS.G.settings.rules = 'endless'; FPS.start();    // 'standard', 'endless', 'bossrush', 'hold', 'clear', 'escort'
+FPS.G.settings.rules = 'endless'; FPS.start();    // 'standard', 'endless', 'bossrush', 'hold', 'clear', 'escort', 'beacons'
 FPS.events.start('supply');  // or 'hold', 'generator', 'rescue', 'escape'
 await FPS.net.join('code', true);   // co-op: host a room (false = join it); then FPS.start() on the host starts everyone
 FPS.net.players;             // the other players, by seat; FPS.net.leave() leaves the room

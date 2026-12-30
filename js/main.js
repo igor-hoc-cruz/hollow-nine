@@ -34,20 +34,23 @@
   ];
   // Horde mode (The Depot): zombies per wave, and how many may be alive at once for each graphics quality.
   // The first horde wave has HORDE_N of the dead; every wave after it has 1.2 times the one before.
-  const HORDE_N = 150, HORDE_WAVES = 8;
+  const HORDE_N = 185, HORDE_WAVES = 8;
   const HORDE_CAP = { low: 400, medium: 800, high: 1200 };
-  const HORDE_BOSS = { 2: 'butcher', 4: 'hive', 6: 'shepherd', 8: 'titan' };   // a boss every second wave
-  const RUSH = ['butcher', 'hive', 'shepherd', 'titan'];                        // boss rush order; endless cycles through them
+  const HORDE_BOSS = { 2: 'butcher', 4: 'maw', 5: 'hive', 6: 'bloom', 7: 'shepherd', 8: 'titan' };   // six bosses over the eight waves
+  const RUSH = ['butcher', 'maw', 'hive', 'bloom', 'shepherd', 'titan'];                               // boss rush order; endless cycles through them
   // Missions (settings.rules) replace the waves on the huge maps. rate: zombies rising per second, cap: most alive at once.
   const MISSIONS = {
     hold: { title: 'HOLD THE BASE', text: 'Four minutes. Do not let the fence fall.', rate: 26, cap: 500 },
     clear: { title: 'CLEAR THE DISTRICT', text: 'A nest of them sleeps at the beacon. Wipe it out.', rate: 5, cap: 120 },
     escort: { title: 'ESCORT THE TRUCK', text: 'Drive the pickup to the beacon. Lose it and the mission is over.', rate: 16, cap: 350 },
+    beacons: { title: 'LIGHT THE BEACONS', text: 'Three beacons, each further out. Stand by one for twenty seconds to light it.', rate: 12, cap: 300 },
   };
   const BOSS_INTRO = {
     butcher: 'The Butcher is coming. It lunges: keep your distance.',
     hive: 'The Hive is coming. It breeds draggers and bursts when it dies.',
     shepherd: 'The Shepherd is coming. Thin its flock or your bullets barely hurt it.',
+    maw: 'The Gravemaw hunts with them. Leave the lane on the ground before it runs.',
+    bloom: 'The Rotbloom is coming. Near it, spores swell where you are heading: keep moving.',
     titan: 'The Titan walks with them. Jump when the red ring appears.',
   };
 
@@ -102,10 +105,8 @@
   // Each operator's look in first person: [gloves, sleeves].
   const SKINS = { pyro: [0x2a1a14, 0xb0401c], volt: [0x1c2230, 0x2e6ad0], mech: [0x2a2d31, 0x6a7078], frost: [0x22303a, 0x9fd8ff], medic: [0xe8e8e0, 0x2f8a5a],
     shade: [0x0c0c10, 0x2a1a3a], breaker: [0x3a2a1a, 0xc8a020], warden: [0x1a2a1a, 0x4b5a3a], hunter: [0x4a3a26, 0x6a4a2a], oracle: [0xe8dcc0, 0xd0a040] };
-  // Pictures (assets/icons) for the tree's nodes and the trader's rows.
+  // Pictures (assets/icons) for the trader's rows; the tree's nodes name their own (abilities.nodeInfo).
   const ICON = n => `assets/icons/${n}.png`;
-  const NODE_ICON = { hp: 'suit_hearts', armor: 'shield', tough: 'dice_shield', regen: 'flask_full', cash: 'dollar', xp: 'book_open', speed: 'fastForward', cd: 'hourglass', reach: 'arrow_cross', ammo: 'pouch',
-    ult: 'crown_a', wdmg: 'target', spow: 'fire', reload: 'arrow_clockwise', melee: 'sword', aim: 'card_target', root: 'character', apex: 'award', inf: 'tag_infinite' };
   const SHOP_ICON = { knife: 'sword', axe: 'dice_sword', pistol: 'target', smg: 'tokens_stack', shotgun: 'card_target', rifle: 'zoomIn', arc: 'power', launcher: 'exploding',
     ammo: 'pouch', med: 'suit_hearts', armor: 'shield', mines: 'warning', bars: 'structure_wall', turret: 'structure_tower', turretUp: 'wrench', repair: 'resource_iron', service: 'gear' };
   const TRADER = 50;   // seconds the trader stays open between waves
@@ -122,9 +123,28 @@
     try { localStorage.setItem(SAVE, JSON.stringify(Object.assign(load(), patch))); } catch (e) { /* private mode: play without saving */ }
   }
 
+  // Frame-rate guard: when a run stays under 40 frames a second the picture is drawn at a lower resolution, and it
+  // comes back once there has been room for a while. Counted in the half-second samples of the FPS counter.
+  let basePR = 1, resScale = 1, slowN = 0, fastN = 0, waitN = 0, topFps = 0, probe = 0, probeFps = 0, guardOff = false;
+  function guard(fps) {
+    if (guardOff || G.state !== 'playing' || document.hidden || G.time < 5) { slowN = fastN = 0; return; }   // the first seconds of a run stutter on their own
+    topFps = Math.max(topFps, Math.min(60, fps));   // "fast" is measured against the best this screen has shown: not every screen runs at 60
+    let to = resScale;
+    if (probe && --probe === 0 && fps < probeFps * 1.1) { to = Math.min(1, resScale + 0.15); guardOff = true; }   // the drop bought nothing: the limit is not the graphics card, so the picture is left alone from here on
+    else {
+      slowN = fps < 40 ? slowN + 1 : 0; fastN = fps > topFps * 0.93 ? fastN + 1 : 0; waitN--;
+      if (slowN >= 4 && resScale > 0.55 && !probe) { to = resScale - 0.15; waitN = 120; probe = 4; probeFps = fps; }   // two slow seconds: step down, and stay down for a minute
+      else if (fastN >= 12 && resScale < 1 && waitN <= 0) to = Math.min(1, resScale + 0.15);
+    }
+    if (to === resScale) return;
+    resScale = to; slowN = fastN = 0;
+    renderer.setPixelRatio(Math.max(0.5, basePR * resScale));
+  }
+
   function applySettings() {
     const s = G.settings, dpr = window.devicePixelRatio || 1;
-    renderer.setPixelRatio({ low: 0.6, medium: Math.min(dpr, 1), high: Math.min(dpr, 1.5) }[s.quality] || 1);
+    basePR = { low: 0.6, medium: Math.min(dpr, 1), high: Math.min(dpr, 1.5) }[s.quality] || 1;
+    renderer.setPixelRatio(Math.max(0.5, basePR * resScale));
     renderer.setSize(window.innerWidth, window.innerHeight);
     player.spot.castShadow = s.quality === 'high';
     camera.aspect = weapons.camera.aspect = window.innerWidth / window.innerHeight;
@@ -141,6 +161,7 @@
       indoor: { amb: h ? 3.2 : 3, sun: h ? 1.5 : 0.6, bg: h ? 0x0b0f14 : 0x030405, fog: h ? 0.011 : 0.026, torch: h ? 7 : 14 },
       city: { amb: 4.2, sun: 2.4, bg: 0x8a97a3, fog: 0.007, torch: 4 },      // overcast daylight
       forest: { amb: 3.0, sun: 1.5, bg: 0x25353a, fog: 0.016, torch: 8 },    // dusk under the trees
+      harbour: { amb: 3.7, sun: 2.1, bg: 0x6c7b86, fog: 0.006, torch: 5 },   // sea haze under a low grey sky
       field: { amb: 3.9, sun: 2.3, bg: 0x7c8a94, fog: 0.0055, torch: 4 },    // open ground: see them coming from far off
     }[level.theme] || {};
     // Under a roof there is no rain: rain and storm become a power cut there.
@@ -158,7 +179,7 @@
   function opPreview() {
     const cv = $('op-view'), i = Math.max(0, Object.keys(abilities.OPS).indexOf(G.settings.op)), src = assets.models['op' + i % 3], skin = SKINS[G.settings.op] || SKINS.pyro;
     cv.hidden = !src;
-    if (!src) return;
+    if (!src) { assets.late('op' + i % 3).then(g => { if (g) opPreview(); }); return; }   // each body is fetched the first time its operator is picked
     if (!opView) {
       const r = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true }), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, cv.width / cv.height, 0.1, 20);
       const key = new THREE.DirectionalLight(0xfff0dd, 2.6);
@@ -406,6 +427,7 @@
         m.sleepers.push(e);
       }
     } else if (m.kind === 'escort') Object.assign(m, farSpot(210, 280));
+    else if (m.kind === 'beacons') { m.spots = [farSpot(60, 90), farSpot(130, 170), farSpot(200, 260)]; m.lit = 0; m.hold = 0; Object.assign(m, m.spots[0]); }
     if (m.x !== undefined) events.mark(m.x, m.z);
     hud.banner(def.title, def.text);
     audio.waveStart();
@@ -415,8 +437,8 @@
     const m = G.mission, w = G.wave, p = player.pos, asleep = m.sleepers ? m.sleepers.filter(e => !e.dead).length : 0;
     const dist = m.x === undefined ? 0 : Math.round(Math.hypot(m.x - p.x, m.z - p.z));
     // The dead keep rising round the player for as long as the mission lasts.
-    w.acc = Math.min(w.acc + m.rate * dt, 3);
-    while (w.acc >= 1 && enemies.list.length < Math.min(HORDE_CAP[G.settings.quality] || 800, m.cap + asleep)) { enemies.spawn(enemies.rollType(m.kind === 'hold' ? 4 + Math.floor((240 - m.t) / 60) : 4)); w.acc--; }
+    w.acc = Math.min(w.acc + m.rate * (1 + (m.lit || 0) * 0.6) * dt, 3);   // every lit beacon draws more of them
+    while (w.acc >= 1 && enemies.list.length < Math.min(HORDE_CAP[G.settings.quality] || 800, m.cap + asleep)) { enemies.spawn(enemies.rollType(m.kind === 'hold' ? 4 + Math.floor((240 - m.t) / 60) : 4 + (m.lit || 0) * 2)); w.acc--; }
     if (m.kind === 'hold') {
       m.t -= dt;
       const b = level.wallHp(), pct = Math.round(b.hp / b.max * 100);
@@ -427,6 +449,14 @@
       if (!m.awake && dist < 55) { m.awake = true; for (const e of m.sleepers) e.stag = 0; hud.banner('THEY ARE AWAKE', asleep + ' in the nest'); }
       G.missionLine = `CLEAR THE DISTRICT  ·  ${asleep} left  ·  ${dist} m`;
       if (!asleep) { G.stats.score += 5000; win(); }
+    } else if (m.kind === 'beacons') {
+      m.hold = dist < 7 ? m.hold + dt : Math.max(0, m.hold - dt * 0.5);   // leaving lets it die down, slowly
+      G.missionLine = `LIGHT THE BEACONS  ·  ${m.lit + 1} of 3  ·  ` + (dist < 7 ? `${Math.ceil(20 - m.hold)} s` : `${dist} m`);
+      if (m.hold >= 20) {
+        m.lit++; m.hold = 0; G.stats.score += 1500; audio.pickup();
+        if (m.lit === 3) { G.stats.score += 5000; win(); }
+        else { Object.assign(m, m.spots[m.lit]); events.mark(m.x, m.z); hud.banner('BEACON LIT', `${3 - m.lit} to go. They saw it too.`); }
+      }
     } else {
       const t = vehicle.cars.find(c => c.kind === 'truck');
       G.missionLine = `ESCORT THE TRUCK  ·  ${dist} m  ·  truck ${Math.max(0, Math.round(t.hp / t.d.hp * 100))}%`;
@@ -445,7 +475,7 @@
   G.onKill = (e, head) => {
     if (net.by) return net.credit(e, head);   // co-op host: a guest's kill; it is scored on that guest's PC
     const s = G.stats, pts = Math.round(e.d.score * (head ? 1.5 : 1));
-    s.kills++; s.score += pts; G.points += Math.round((3 + e.d.score * 0.3) * G.mods.cash * (head ? 1.25 : 1));
+    s.kills++; s.score += pts; G.points += Math.round((4 + e.d.score * 0.38) * G.mods.cash * (head ? 1.25 : 1));
     if (head) s.heads++;
     abilities.onKill(e);
     if (e.inst) {   // horde: no line per kill, and drops are rare because there are so many bodies
@@ -467,7 +497,7 @@
   }
 
   // How strong the dead are on wave n: it climbs from 1 to 5 over the first twenty waves and stays there.
-  const strength = G.strength = n => 1 + 4 * Math.pow(Math.min(1, (n - 1) / 19), 1.3);   // G.strength: a co-op guest works it out from the wave number
+  const strength = G.strength = n => 1 + 4 * Math.pow(Math.min(1, (n - 1) / 19), 1.1);   // G.strength: a co-op guest works it out from the wave number
 
   function nextWave() {
     G.wave.str = strength(G.wave.n + 1);
@@ -478,7 +508,7 @@
       if (MISSIONS[G.rules]) return startMission();
       // Past the eighth wave (endless) the horde keeps growing and every wave brings a boss.
       w.left = Math.round(HORDE_N * Math.pow(1.2, w.n - 1) * (level.wallZ ? 0.6 : 1) * G.diff.count * (G.daily ? G.daily.count : 1));
-      w.boss = HORDE_BOSS[w.n] || (w.n > 8 && !level.wallZ ? RUSH[w.n % 4] : null);
+      w.boss = HORDE_BOSS[w.n] || (w.n > 8 && !level.wallZ ? RUSH[w.n % RUSH.length] : null);
       if (G.rules === 'bossrush') { w.left = 60 * w.n; w.boss = RUSH[w.n - 1]; }
       if (level.wallZ || G.rules === 'bossrush') w.eventAt = 0;   // the wall, or the boss, is the only objective there
       if (w.n > 1) pickups.refill();
@@ -588,11 +618,12 @@
       const info = ab.nodeInfo(n), color = ab.BRANCHES[n.branch][1], last = n.id === 50, owned = last ? ab.inf > 0 : ab.own.has(n.id), open = ab.open(n), big = n.id === 0 || n.id >= 49;
       const g = el(svg, 'g', { class: 'node' + (owned ? ' owned' : '') + (open ? ' open' : ''), transform: `translate(${n.x} ${n.y})` });
       el(g, 'circle', { r: big ? 23 : 16, fill: owned ? color : '#0b0f0d', stroke: color });
-      const pic = NODE_ICON[n.eff], sz = big ? 28 : 20;   // skill nodes keep their number; the rest show a picture
-      if (pic) el(g, 'image', { href: ICON(pic), x: -sz / 2, y: -sz / 2 - (last && ab.inf ? 4 : 0), width: sz, height: sz });
-      if (!pic || (last && ab.inf)) el(g, 'text', pic ? { y: 15, class: 'count' } : {}, pic ? ab.inf : info.sign);
+      const pic = info.icon, sz = big ? 28 : 20, skill = /^([sS]\d|m\d:)/.test(n.eff);   // every node has a picture; a skill's nodes also say which skill
+      el(g, 'image', { href: ICON(pic), x: -sz / 2, y: -sz / 2 - ((last && ab.inf) || skill ? 4 : 0), width: sz, height: sz });
+      if (skill) el(g, 'text', { y: 15, class: 'count' }, info.sign);   // "2", "2+" (a modifier), "2★" (mastery)
+      if (last && ab.inf) el(g, 'text', { y: 15, class: 'count' }, ab.inf);
       el(g, 'title', {}, `${info.name}: ${info.text}`);
-      const tip = `${info.name}  ·  ${info.text}  ·  ` + (open ? (ab.sp > 0 ? 'CLICK TO SPEND A POINT' : 'no points to spend') : owned ? 'OWNED' : 'LOCKED: needs the node below it');
+      const tip = `${info.name}  ·  ${info.text}  ·  ` + (open ? (ab.sp > 0 ? 'CLICK TO SPEND A POINT' : 'no points to spend') : owned ? 'OWNED' : n.id === 50 ? 'LOCKED: needs every other node' : 'LOCKED: needs the node it grows from');
       g.addEventListener('mouseenter', () => { $('tree-tip').textContent = tip; });
       g.addEventListener('click', () => { $('tree-tip').textContent = tip; spend(n.id); });
     }
@@ -753,7 +784,7 @@
     render();
     // Frames per second, averaged over half a second.
     fpsN++; fpsT += dt;
-    if (fpsT >= 0.5) { $('fps').textContent = G.settings.showFps ? Math.round(fpsN / fpsT) + ' FPS  ·  ' + enemies.list.length + ' alive' : ''; fpsN = fpsT = 0; }
+    if (fpsT >= 0.5) { guard(fpsN / fpsT); $('fps').textContent = G.settings.showFps ? Math.round(fpsN / fpsT) + ' FPS  ·  ' + enemies.list.length + ' alive' + (resScale < 1 ? '  ·  picture ' + Math.round(resScale * 100) + '%' : '') : ''; fpsN = fpsT = 0; }
   }
 
   // ---- input -------------------------------------------------------------------------------
@@ -869,7 +900,7 @@
 
   function init() {
     const saved = load().settings || {};
-    if (!('agent' in saved)) saved.map = 'depot';   // settings from before round 3: start in the new horde mode
+    if (!('op' in saved)) saved.map = 'depot';   // settings from before version 2: start in the horde mode
     Object.assign(G.settings, saved);
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.autoClear = false;
@@ -926,6 +957,7 @@
     startBtn.disabled = true;
     ready = assets.load((n, of) => { startBtn.textContent = `LOADING ${Math.round(n / of * 100)}%`; }).then(() => {
       enemies.useModels(); weapons.useModels(); opPreview();
+      for (const k of ['surv0', 'surv1', 'surv2', 'mech']) assets.late(k);   // not needed to start: they arrive while the title screen is up
       const tower = assets.clone('tower', 11);   // a landmark beside the trader, to find the stall from far off
       if (tower) { tower.position.set(4.5, 0, -3); kiosk.add(tower); }
       startBtn.disabled = false; startBtn.textContent = startText;
@@ -962,7 +994,7 @@
       const tx = e.pos.x + (head ? Math.sin(e.yaw) * e.d.headF : 0), tz = e.pos.z + (head ? Math.cos(e.yaw) * e.d.headF : 0);
       const ty = e.pos.y + (head ? e.d.headY : e.d.h * 0.5) * k;
       const dx = tx - eye[0], dy = ty - eye[1], dz = tz - eye[2];
-      p.yaw = Math.atan2(-dx, -dz) - p.recoilY; p.pitch = Math.atan2(dy, Math.hypot(dx, dz)) - p.recoilP;
+      p.yaw = Math.atan2(-dx, -dz) - p.recoilY; p.pitch = Math.atan2(dy, Math.hypot(dx, dz)) - p.recoilP - (p.punchP || 0);
       return e;
     },
     teleport(x, z) { player.pos.x = x; player.pos.z = z; player.pos.y = 0; },

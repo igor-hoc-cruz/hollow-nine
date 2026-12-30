@@ -6,7 +6,7 @@
 const assets = (() => {
   const MODELS = {
     zBasic: 'quaternius/Zombie_Basic', zChubby: 'quaternius/Zombie_Chubby', zArm: 'quaternius/Zombie_Arm',
-    hound: 'quaternius/Hound', surv0: 'quaternius/Survivor_Matt', surv1: 'quaternius/Survivor_Lis', surv2: 'quaternius/Survivor_Sam',
+    hound: 'quaternius/Hound',
     pine: 'graveyard/pine', rocks: 'graveyard/rocks',
     pistol: 'quaternius/Pistol', smg: 'quaternius/SMG', shotgun: 'quaternius/Shotgun', rifle: 'quaternius/Rifle',
     arc: 'blaster/blaster-o', flamer: 'blaster/blaster-b', minigun: 'blaster/blaster-p', launcher: 'blaster/blaster-r',
@@ -21,8 +21,12 @@ const assets = (() => {
     rifle2: 'guns/rifle2', rifle3: 'guns/rifle3', launcher1: 'guns/launcher1', launcher2: 'guns/launcher2',
     // Bigger bodies for the special dead and the bosses, the android, and the three operator bodies of the title screen.
     mOrc: 'monsters/Orc_Skull', mDemon: 'monsters/Demon', mYeti: 'monsters/Yeti', mAlien: 'monsters/Alien', mTribal: 'monsters/Tribal', mBlue: 'monsters/BlueDemon',
-    mech: 'mech/Leela', op0: 'toon/Soldier', op1: 'toon/Hazmat', op2: 'toon/Enemy',
+    mDino: 'monsters/Dino', mKing: 'monsters/MushroomKing',
   };
+  // Big files a run can start without (6 MB of the pack): fetched after the rest, or when first asked for (A.late).
+  // Their users already fall back to built shapes while one is missing.
+  const LATE = { surv0: 'quaternius/Survivor_Matt', surv1: 'quaternius/Survivor_Lis', surv2: 'quaternius/Survivor_Sam', mech: 'mech/Leela', op0: 'toon/Soldier', op1: 'toon/Hazmat', op2: 'toon/Enemy' };
+  const late = {};
   const SPRITES = ['fire_01', 'flame_03', 'spark_04', 'magic_03', 'muzzle_02', 'star_06', 'light_02', 'explosion00', 'blackSmoke12', 'smoke_05', 'twirl_02', 'flare_01', 'slash_02', 'trace_05'];
   const SOUNDS = ['explosionCrunch_000', 'explosionCrunch_002', 'lowFrequency_explosion_000', 'forceField_001', 'laserSmall_002', 'impactMetal_002',
     'impactSoft_medium_000', 'impactSoft_medium_001', 'impactPunch_heavy_000', 'impactWood_medium_000', 'footstep_concrete_000', 'footstep_concrete_001', 'footstep_grass_000', 'footstep_grass_001'];
@@ -42,6 +46,14 @@ const assets = (() => {
     for (const k of SPRITES) fetched((ok, fail) => tl.load(`assets/fx/${k}.png`, ok, undefined, fail)).then(t => { if (t) { t.colorSpace = THREE.SRGBColorSpace; A.tex[k] = t; } step(); });
     for (const k of SOUNDS) fetched((ok, fail) => fetch(`assets/sfx/${k}.ogg`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(ok, fail)).then(d => { if (d) audio.addSample(k, d); step(); });
   });
+
+  // One of the late files: resolves with the model (also kept in A.models), or with null when it cannot load.
+  A.late = k => late[k] || (late[k] = new Promise(done => {
+    if (!LATE[k] || location.protocol === 'file:' || !THREE.GLTFLoader) return done(null);
+    const go = n => new THREE.GLTFLoader().load(`assets/${LATE[k]}.glb`, g => { g.scene.updateMatrixWorld(true); A.models[k] = g; done(g); }, undefined,
+      () => { if (n > 1) setTimeout(go, 700, n - 1); else { late[k] = null; done(null); } });   // a failure is not remembered: the next asker tries again
+    go(3);
+  }));
 
   // A model's meshes as one plain triangle list in the model's own space. part: only the mesh of that name,
   // without the parts that hang from it (a character's torso carries its arms and head).

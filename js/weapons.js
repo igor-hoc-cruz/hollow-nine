@@ -32,29 +32,29 @@ const weapons = (() => {
   const ORDER = ['knife', 'axe', 'pistol', 'smg', 'shotgun', 'rifle', 'arc', 'launcher'];
   const TIERS = {
     knife: [['COMBAT KNIFE', 0, 'A fast blade for one target', {}],
-      ['MACHETE', 400, 'A long blade that cuts through three at once', { dmg: 95, reach: 2.7, cleave: 3, arc: 0.45 }],
-      ['KATANA', 1400, 'A wide, faster sweep through seven', { dmg: 190, reach: 3.3, cleave: 7, arc: 0.1, rpm: 190 }]],
-    axe: [['HATCHET', 250, 'Slow, heavy, staggers what it hits', {}],
-      ['FIRE AXE', 700, 'A heavier head that cleaves four and knocks them down', { dmg: 250, reach: 2.8, cleave: 4, stun: 1.2 }],
-      ['WAR AXE', 2200, 'Twin heads: every blow lands with a shockwave', { dmg: 480, reach: 3.2, cleave: 8, stun: 1.5, slam: [4, 120] }]],
+      ['MACHETE', 300, 'A long blade that cuts through three at once', { dmg: 95, reach: 2.7, cleave: 3, arc: 0.45 }],
+      ['KATANA', 1050, 'A wide, faster sweep through seven', { dmg: 190, reach: 3.3, cleave: 7, arc: 0.1, rpm: 190 }]],
+    axe: [['HATCHET', 200, 'Slow, heavy, staggers what it hits', {}],
+      ['FIRE AXE', 550, 'A heavier head that cleaves four and knocks them down', { dmg: 250, reach: 2.8, cleave: 4, stun: 1.2 }],
+      ['WAR AXE', 1650, 'Twin heads: every blow lands with a shockwave', { dmg: 480, reach: 3.2, cleave: 8, stun: 1.5, slam: [4, 120] }]],
     pistol: [['PILOT', 0, 'A light sidearm with endless ammunition', {}],
-      ['HAND CANNON', 500, 'Nearly three times the punch per round', { dmg: 75, mag: 8, rpm: 240, kick: 0.045 }],
-      ['EXECUTIONER', 1800, 'Explosive rounds that go through bodies', { dmg: 150, mag: 8, rpm: 240, kick: 0.05, pierce: true, boom: 1.8 }]],
-    smg: [['RATTLE', 500, 'A fast submachine gun', {}],
-      ['SAW', 1400, 'A belt-fed machine gun: bigger rounds, 60 in the belt', { dmg: 26, mag: 60, reserve: 240, max: 480, rpm: 850, range: 45 }],
-      ['HAILSTORM', 3800, 'A minigun: spins up, then 1,800 rounds a minute', { dmg: 30, mag: 250, reserve: 500, max: 1000, rpm: 1800, range: 40, spread: 0.03, spin: true }]],
-    shotgun: [['GRAVEDIGGER', 650, 'A pump shotgun', {}],
-      ['AUTO-12', 1700, 'Fully automatic, ten shells', { auto: true, rpm: 220, mag: 10, dmg: 14, reserve: 40, max: 80 }],
-      ["DRAGON'S BREATH", 4200, 'Twelve burning pellets that set the ground alight', { auto: true, rpm: 240, mag: 12, pellets: 12, dmg: 16, reserve: 48, max: 96, burn: true }]],
-    rifle: [['NEEDLE', 900, 'A scoped rifle that goes through a line of them', {}],
-      ['ANTI-MATERIEL', 2200, 'Nearly three times the damage', { dmg: 380, kick: 0.11 }],
-      ['RAILGUN', 5200, 'A beam of 900 damage through everything in line', { dmg: 900, mag: 4, kick: 0.14, range: 140 }]],
-    arc: [['ARCLIGHT', 1500, 'Lightning that locks on and jumps to two more', {}],
-      ['STORM COIL', 3500, 'Jumps to five, further, harder', { dmg: 16, chains: 5, range: 20 }],
-      ['TEMPEST CANNON', 7000, 'Jumps to nine and reaches 26 metres', { dmg: 26, chains: 9, range: 26, mag: 150, reserve: 300, max: 600 }]],
-    launcher: [['THUMPER', 2200, 'A grenade launcher', {}],
-      ['KNOCKER', 4500, 'Rockets: nearly twice the blast, wider', { dmg: 380, R: 6.5 }],
-      ['CLUSTER', 9000, 'Three rockets with every pull of the trigger', { dmg: 420, R: 6.5, cluster: 3, mag: 3 }]],
+      ['HAND CANNON', 400, 'Nearly three times the punch per round', { dmg: 75, mag: 8, rpm: 240, kick: 0.045 }],
+      ['EXECUTIONER', 1350, 'Explosive rounds that go through bodies', { dmg: 150, mag: 8, rpm: 240, kick: 0.05, pierce: true, boom: 1.8 }]],
+    smg: [['RATTLE', 400, 'A fast submachine gun', {}],
+      ['SAW', 1050, 'A belt-fed machine gun: bigger rounds, 60 in the belt', { dmg: 26, mag: 60, reserve: 240, max: 480, rpm: 850, range: 45 }],
+      ['HAILSTORM', 2850, 'A minigun: spins up, then 1,800 rounds a minute', { dmg: 30, mag: 250, reserve: 500, max: 1000, rpm: 1800, range: 40, spread: 0.03, spin: true }]],
+    shotgun: [['GRAVEDIGGER', 500, 'A pump shotgun', {}],
+      ['AUTO-12', 1300, 'Fully automatic, ten shells', { auto: true, rpm: 220, mag: 10, dmg: 14, reserve: 40, max: 80 }],
+      ["DRAGON'S BREATH", 3150, 'Twelve burning pellets that set the ground alight', { auto: true, rpm: 240, mag: 12, pellets: 12, dmg: 16, reserve: 48, max: 96, burn: true }]],
+    rifle: [['NEEDLE', 700, 'A scoped rifle that goes through a line of them', {}],
+      ['ANTI-MATERIEL', 1650, 'Nearly three times the damage', { dmg: 380, kick: 0.11 }],
+      ['RAILGUN', 3900, 'A beam of 900 damage through everything in line', { dmg: 900, mag: 4, kick: 0.14, range: 140 }]],
+    arc: [['ARCLIGHT', 1150, 'Lightning that locks on and jumps to two more', {}],
+      ['STORM COIL', 2650, 'Jumps to five, further, harder', { dmg: 16, chains: 5, range: 20 }],
+      ['TEMPEST CANNON', 5250, 'Jumps to nine and reaches 26 metres', { dmg: 26, chains: 9, range: 26, mag: 150, reserve: 300, max: 600 }]],
+    launcher: [['THUMPER', 1650, 'A grenade launcher', {}],
+      ['KNOCKER', 3400, 'Rockets: nearly twice the blast, wider', { dmg: 380, R: 6.5 }],
+      ['CLUSTER', 6750, 'Three rockets with every pull of the trigger', { dmg: 420, R: 6.5, cluster: 3, mag: 3 }]],
   };
   const DEFS = {};
   const restore = () => { for (const k of ORDER) DEFS[k] = Object.assign({}, BASE[k]); };
@@ -70,7 +70,23 @@ const weapons = (() => {
     scene: null, camera: null,
   };
   const models = {};
-  let world = null, root = null, flash = null, hemi = null, kickZ = 0, kickR = 0, flashT = 0, pump = 0, swayX = 0, swayY = 0;
+  let world = null, root = null, flash = null, hemi = null, flashT = 0, swayX = 0, swayY = 0, tilt = 0;
+  let cyc = 0, cycMax = 1, ejectN = 0, ph0 = 0;            // the pump or bolt worked after a shot, the cases it will throw, last frame's reload phase
+  let cutT = 0, stopT = 0, swingMax = 0.5, sweep = false;  // a blade's swing: time until it lands, the hold when it does, its length, blade or shove
+  // Springs of the view model as [position, velocity] pairs: kick back, muzzle rise, side yaw, roll, landing dip.
+  const SP = new Float32Array(10), KZ = 0, KR = 2, KY = 4, KT = 6, DIP = 8;
+  const spring = (i, k, c, dt) => { SP[i + 1] += (-k * SP[i] - c * SP[i + 1]) * dt; SP[i] += SP[i + 1] * dt; };
+  const smooth = x => x * x * (3 - 2 * x);
+  const hump = (x, a, b) => (x <= a || x >= b ? 0 : Math.sin(Math.PI * (x - a) / (b - a)));   // 0 outside a..b, one rise and fall inside
+  // How each line kicks: [back, muzzle rise, side jitter, roll jitter, spring stiffness, damping], all scaled by the weapon's own `kick`.
+  const FEEL = {
+    pistol: [1.5, 3.4, 0.4, 0.5, 260, 17],     // snaps up at the wrist and is back at once
+    smg: [1.3, 1.2, 1.6, 2.2, 340, 15],        // chatters: small, loose, side to side
+    shotgun: [1.7, 2.6, 0.3, 0.6, 110, 13],    // one long shove
+    rifle: [1.6, 2.4, 0.2, 0.5, 90, 12],
+    arc: [3, 0, 5, 8, 300, 18],                // buzzes in the hands
+    launcher: [1.5, 3, 0.3, 0.8, 70, 11],
+  };
   const ROCKET_GEO = new THREE.BoxGeometry(0.09, 0.09, 0.42), MINE_GEO = new THREE.CylinderGeometry(0.22, 0.26, 0.09, 8);
   const GREN_GEO = new THREE.IcosahedronGeometry(0.09, 0), GREN_MAT = new THREE.MeshStandardMaterial({ color: 0x2a3326, emissive: 0x551100, flatShading: true });
 
@@ -99,8 +115,10 @@ const weapons = (() => {
       b(g, 0.03, 0.025, 0.05, glove, -0.04, -0.03, gz - 0.02);                                                // thumb
       const arm = b(g, 0.085, 0.085, 0.34, sleeve, 0.03, -0.21, gz + 0.12); arm.rotation.set(1.1, -0.2, 0);   // drops out of view before reaching the camera
       if (fz !== undefined) {
-        b(g, 0.07, 0.07, 0.09, glove, 0, -0.05, fz);
+        const h2 = b(g, 0.07, 0.07, 0.09, glove, 0, -0.05, fz);
         const a2 = b(g, 0.085, 0.085, 0.34, sleeve, -0.04, -0.2, fz + 0.1); a2.rotation.set(1.1, 0.35, 0);
+        g.userData.lh = [h2, a2];   // the left hand: reloads and the pump move it (W.update)
+        for (const q of g.userData.lh) { q.userData.py = q.position.y; q.userData.pz = q.position.z; }
       }
       inHands = false;
     };
@@ -287,7 +305,14 @@ const weapons = (() => {
   };
 
   // Deeper pockets from the skill tree: every weapon carries f times as much from now on (nothing is refilled).
-  W.pockets = f => { G.mods.ammo *= f; for (const k of ORDER) if (DEFS[k].max !== Infinity) { DEFS[k].max = Math.round(DEFS[k].max * f); DEFS[k].reserve = Math.round(DEFS[k].reserve * f); } };
+  // Worked out again from each weapon's own numbers, so that a 1% step is not lost to rounding on a small reserve.
+  W.pockets = f => {
+    G.mods.ammo *= f;
+    for (const k of ORDER) {
+      const b = Object.assign({}, BASE[k], ...TIERS[k].slice(0, Math.max(1, W.inv[k].tier)).map(x => x[3]));
+      if (b.max !== Infinity) { DEFS[k].max = Math.round(b.max * G.mods.ammo); DEFS[k].reserve = Math.round(b.reserve * G.mods.ammo); }
+    }
+  };
 
   // Price of the next step on a weapon's line (buying it, or its next tier), or null at the top.
   W.price = k => { const t = W.inv[k].tier; return t >= 3 ? null : TIERS[k][t][1]; };
@@ -316,7 +341,7 @@ const weapons = (() => {
     for (const m of W.placed) world.remove(m.mesh);
     W.placed = [];
     models.pistol.visible = true;
-    kickZ = kickR = pump = 0;
+    SP.fill(0); cyc = ejectN = cutT = stopT = ph0 = tilt = 0;
   };
 
   // ---- actions ------------------------------------------------------------------
@@ -337,10 +362,12 @@ const weapons = (() => {
     const d = DEFS[W.cur], s = W.inv[W.cur];
     if (W.busy() || s.mag >= magSize(d) || s.reserve <= 0) return;
     W.reloadT = W.reloadMax = d.reload * G.mods.reload;
-    audio.reload(W.reloadMax);
+    const k = W.cur, mag = k === 'pistol' || k === 'smg' || k === 'arc';
+    audio.reload(W.reloadMax, !mag);   // shells, bolts and breeches sound as the hands move (W.update)
+    if (!mag && k !== 'rifle') return;
     // The spent magazine drops to the floor.
     const p = player, e = p.eye(), b = p.basis();
-    fx.casing(e[0] + b.f[0] * 0.4 + b.r[0] * 0.15, e[1] - 0.3, e[2] + b.f[2] * 0.4 + b.r[2] * 0.15, p.vel.x, -0.5, p.vel.z);
+    fx.casing(e[0] + b.f[0] * 0.4 + b.r[0] * 0.15, e[1] - 0.3, e[2] + b.f[2] * 0.4 + b.r[2] * 0.15, p.vel.x, -0.5, p.vel.z, 2.6, 0x22262a);
   };
 
   function finishReload() {
@@ -349,6 +376,29 @@ const weapons = (() => {
   }
 
   // ---- shooting -------------------------------------------------------------------
+
+  // The kick of one shot: the view model jumps back and up and springs home (W.update), and the view rocks.
+  // The rock is a roll only: it leaves the crosshair where it is, so recoil on the aim is what it always was (recoilP, recoilY).
+  function recoil(d, mult) {
+    const f = FEEL[W.cur], k = d.kick * mult * lerp(1, 0.6, W.ads);
+    SP[KZ] = Math.min(0.14, SP[KZ] + k * f[0]); SP[KR] = Math.min(0.32, SP[KR] + k * f[1]);
+    SP[KY] += (Math.random() - 0.5) * k * f[2]; SP[KT] += (Math.random() - 0.5) * k * f[3];
+    player.punch(0, (Math.random() - 0.5) * k * 14);
+  }
+
+  // A spent case out of the port on the right: brass, longer for the rifle line, a fat red hull for the shotgun line.
+  function eject() {
+    const p = player, sy = Math.sin(p.yaw), cy = Math.cos(p.yaw), v = rand(1.5, 2.6), sg = W.cur === 'shotgun';
+    fx.casing(p.pos.x - sy * 0.45 + cy * 0.22, p.pos.y + p.eyeH - 0.16, p.pos.z - cy * 0.45 - sy * 0.22,
+      cy * v + p.vel.x, rand(1.6, 2.6), -sy * v + p.vel.z, sg ? 1.7 : W.cur === 'rifle' ? 1.5 : 1, sg ? 0x8c1a14 : undefined);
+    audio.casing();
+  }
+
+  // After a round is spent: under a fifth of the magazine every shot ticks, and the last one rings (fast guns tick every other round).
+  function spent(d, s) {
+    const m = magSize(d);
+    if (s.mag <= m * 0.2 && !(d.rpm > 700 && s.mag & 1 && s.mag > 1)) audio.low(s.mag / m);
+  }
 
   function hitscan(o, dir, d) {
     const max = d.range * 2.5, wh = level.raycast(o, dir, max), wt = wh ? wh.t : max;
@@ -387,7 +437,7 @@ const weapons = (() => {
   function zap(d, s) {
     const p = player, eye = p.eye(), b = p.basis(), mid = e => [e.pos.x, e.pos.y + e.d.h * 0.6, e.pos.z];
     s.mag--; W.cool = 60 / d.rpm; G.stats.shots++;
-    if (abilities.over > 0) { s.mag++; W.cool *= 0.6; }
+    if (abilities.over > 0) { s.mag++; W.cool *= 0.6; } else spent(d, s);
     const muzzle = [0, 1, 2].map(i => eye[i] + b.f[i] * 0.7 + b.r[i] * 0.18 * (1 - W.ads) - b.u[i] * 0.12);
     // Lock onto the living enemy closest to the crosshair, inside a cone of about 20 degrees.
     let cur = null, bd = 0.94;
@@ -424,7 +474,7 @@ const weapons = (() => {
         if (wh.box && wh.box.barrel) level.damageBarrel(wh.box.barrel, d.dmg);
       }
     }
-    p.recoilP += d.kick; kickZ = Math.min(0.03, kickZ + 0.01);
+    p.recoilP += d.kick; recoil(d, 1);
     fx.flash('muzzle', muzzle, 0x6ac0ff, 40, 0.06);
     audio.arc();
     enemies.noise(p.pos.x, p.pos.z, 20);
@@ -459,14 +509,15 @@ const weapons = (() => {
   function rocket(d, s) {
     const p = player, eye = p.eye(), b = p.basis();
     s.mag--; W.cool = 60 / d.rpm; G.stats.shots++;
-    if (abilities.over > 0) s.mag++;
+    if (abilities.over > 0) s.mag++; else spent(d, s);
     for (let i = 0, n = d.cluster || 1; i < n; i++) {   // a cluster fans its rockets out sideways
       const side = (i - (n - 1) / 2) * 0.07, dir = [0, 1, 2].map(k => b.f[k] + b.r[k] * side), mesh = new THREE.Mesh(ROCKET_GEO, GREN_MAT);
       mesh.lookAt(dir[0], dir[1], dir[2]);
       world.add(mesh);
       W.live.push({ p: [0, 1, 2].map(k => eye[k] + dir[k] * 0.9 + b.r[k] * 0.15 - b.u[k] * 0.1), v: dir.map(x => x * 36), t: 4, rocket: d.dmg * G.mods.dmg, R: d.R || 5, mesh });
     }
-    p.recoilP += d.kick; kickZ = 0.12; kickR = 0.3;
+    p.recoilP += d.kick; recoil(d, 1);
+    flashT = 0.07; flash.scale.setScalar(1.8);
     fx.flash('muzzle', eye, 0xffa040, 90, 0.1);
     audio.shot('shotgun');
     enemies.noise(p.pos.x, p.pos.z, 32);
@@ -484,11 +535,18 @@ const weapons = (() => {
     audio.click();
   };
 
-  // A blade's swing: the nearest `cleave` enemies within reach, inside the arc in front of you.
+  // A blade's swing starts: it is drawn back, and lands a moment later (strike, called from W.update). The view leans into the wind-up.
   function swing(d) {
+    W.cool = 60 / d.rpm * (abilities.over > 0 ? 0.6 : 1); W.meleeT = swingMax = Math.min(0.5, W.cool); G.stats.shots++;
+    cutT = swingMax * 0.3; sweep = true;
+    audio.swing(W.cur === 'axe');
+    if (W.cur === 'axe') player.punch(0.5, 0); else player.punch(0, -0.6);
+  }
+
+  // The cut lands: the nearest `cleave` enemies within reach, inside the arc in front of you.
+  function strike(d) {
     const p = player, fx0 = -Math.sin(p.yaw), fz0 = -Math.cos(p.yaw), hits = [];
-    W.cool = 60 / d.rpm * (abilities.over > 0 ? 0.6 : 1); W.meleeT = Math.min(0.5, W.cool); G.stats.shots++;
-    audio.melee();
+    if (W.cur === 'axe') p.punch(-1.2, 0.3); else p.punch(-0.2, 1.4);
     fx.sprite('slash_02', p.pos.x + fx0 * 1.3, p.pos.y + 1.35, p.pos.z + fz0 * 1.3, { size: d.reach * 0.75, life: 0.14, add: true, color: d.slam ? 0xff8a3a : d.cleave > 4 ? 0x9adcff : 0xffffff });
     for (const e of enemies.list) {
       if (e.dead) continue;
@@ -501,7 +559,7 @@ const weapons = (() => {
       hud.hit(killed, false);
       if (!killed && !e.d.boss && d.stun) { e.stag = Math.max(e.stag || 0, d.stun); e.vx += fx0 * 6; e.vz += fz0 * 6; }
     }
-    if (hits.length) { G.stats.hits++; G.shake = Math.max(G.shake, 0.12); }
+    if (hits.length) { G.stats.hits++; G.shake = Math.max(G.shake, d.stun ? 0.22 : 0.12); stopT = d.stun ? 0.07 : 0.035; audio.melee(); }
     if (d.slam && hits.length) G.explode(p.pos.x + fx0 * 2, 0.6, p.pos.z + fz0 * 2, d.slam[0], d.slam[1] * G.mods.dmg, true);
   }
 
@@ -512,7 +570,7 @@ const weapons = (() => {
     if (d.rocket) { rocket(d, s); return; }
     const p = player, eye = p.eye(), b = p.basis();
     s.mag -= mult; W.cool = 60 / d.rpm * (mult > 1 ? 1.3 : 1); G.stats.shots++;
-    if (abilities.over > 0) { s.mag += mult; W.cool *= 0.6; }   // Overdrive: free ammo, faster fire
+    if (abilities.over > 0) { s.mag += mult; W.cool *= 0.6; } else spent(d, s);   // Overdrive: free ammo, faster fire
     let spread = (d.spread + W.bloom + Math.hypot(p.vel.x, p.vel.z) / 8 * 0.03 + (p.onGround ? 0 : 0.04)) * G.mods.spread * (mult > 1 ? 1.5 : 1);
     spread *= lerp(1, d.scope ? 0.02 : 0.35, W.ads) * lerp(1, 0.75, p.crouch);
     const side = 0.18 * (1 - W.ads);
@@ -532,13 +590,13 @@ const weapons = (() => {
 
     const k = d.kick * G.mods.spread * lerp(1, 0.7, W.ads) * (mult > 1 ? 1.6 : 1);
     p.recoilP += k; p.recoilY += (Math.random() - 0.5) * k * 0.7;
-    kickZ = Math.min(0.13, kickZ + d.kick * 1.6); kickR = Math.min(0.5, kickR + d.kick * 2.5);
+    recoil(d, mult > 1 ? 1.6 : 1);
     flashT = 0.05; flash.rotation.z = Math.random() * 6.283; flash.scale.setScalar(rand(0.7, 1.2) * (d.pellets > 1 ? 1.6 : d.pierce ? 1.5 : 1));
-    if (W.cur === 'shotgun') pump = 0.5;
-    fx.flash('muzzle', muzzle, 0xffc060, 55, 0.06);
-    fx.casing(eye[0] + b.f[0] * 0.45 + b.r[0] * 0.22, eye[1] - 0.16, eye[2] + b.f[2] * 0.45 + b.r[2] * 0.22,
-      b.r[0] * rand(1.5, 2.6) + p.vel.x, rand(1.6, 2.6), b.r[2] * rand(1.5, 2.6) + p.vel.z);
-    audio.shot(W.cur); audio.casing();
+    fx.flash('muzzle', muzzle, 0xffc060, 55 * (1 + d.kick * 12), 0.06 + d.kick * 0.4);   // heavy guns light more of the street, for longer
+    // A pump or a bolt keeps the case until the action is worked (W.update); the rest throw it at once. The railgun has none.
+    if (W.cur === 'rifle' || (W.cur === 'shotgun' && !d.auto)) { cyc = cycMax = Math.min(W.cur === 'rifle' ? 0.9 : 0.62, W.cool * 0.75); ejectN = W.cur === 'rifle' && s.tier === 3 ? 0 : mult; }
+    else for (let i = 0; i < mult; i++) eject();
+    audio.shot(W.cur, s.tier);
     enemies.noise(p.pos.x, p.pos.z, 32);
   }
 
@@ -548,15 +606,15 @@ const weapons = (() => {
     if (W.busy() || W.cool > 0 || player.dead || G.state !== 'playing') return;
     if (W.cur === 'shotgun' && s.mag >= 2) shoot(d, s, 2);
     else if (W.cur === 'pistol' && s.mag > 0) W.burst = 3;
-    else audio.empty();
+    else audio.dry();
   };
 
   // Shove: hits and throws back everything within arm's reach in front of the player.
   W.melee = () => {
     const p = player;
     if (W.meleeT > 0 || p.dead || G.state !== 'playing') return;
-    W.meleeT = 0.55; W.reloadT = 0;
-    audio.melee();
+    W.meleeT = swingMax = 0.55; sweep = false; W.reloadT = 0;
+    audio.melee(); p.punch(-0.6, 0.4);
     const fx0 = -Math.sin(p.yaw), fz0 = -Math.cos(p.yaw);
     for (const e of enemies.list) {
       if (e.dead) continue;
@@ -624,7 +682,13 @@ const weapons = (() => {
     fx.sprite('blackSmoke12', x, y + 1.2, z, { size: R * 0.5, grow: R * 0.5, life: 1.6, rise: 1.6, opacity: 0.7 });
     fx.decal(x, 0, z, 0, 1, 0, 3.4, 0x050505);
     audio.explosion({ x, z });
-    G.shake = Math.max(G.shake, clamp(1.4 - Math.hypot(player.pos.x - x, player.pos.y + 0.9 - y, player.pos.z - z) / 14, 0, 1));
+    const p = player, dx = x - p.pos.x, dz = z - p.pos.z, k = clamp(1.4 - Math.hypot(dx, p.pos.y + 0.9 - y, dz) / 14, 0, 1);
+    G.shake = Math.max(G.shake, k);
+    if (k > 0.2) {   // close enough to feel: the view is thrown away from the blast and the HUD jumps
+      const l = Math.hypot(dx, dz) || 1, sy = Math.sin(p.yaw), cy = Math.cos(p.yaw);
+      p.punch(k * (1 - 1.6 * (dx * sy + dz * cy) / l), k * 2.5 * (dx * cy - dz * sy) / l);
+      hud.punch(k);
+    }
   }
   W.blast = blast;
 
@@ -677,12 +741,12 @@ const weapons = (() => {
     updateGrenades(dt); updateMines(dt);
     W.cool -= dt;
     root.visible = !p.dead && !vehicle.driving && !vehicle.mount;   // no hand weapon when dead, driving or on a gun
-    if (!root.visible) { W.ads = 0; W.spinT = 0; return; }
+    if (!root.visible) { W.ads = 0; W.spinT = 0; cutT = 0; return; }
 
     if (W.switchT > 0) {
       W.switchT -= dt;
       if (W.next && W.switchT <= 0.18) {   // swap models at the bottom of the lower/raise motion
-        models[W.cur].visible = false; W.last = W.cur; W.cur = W.next; W.next = null; models[W.cur].visible = true; W.cool = 0; W.burst = 0;   // the old weapon's cooldown does not carry over
+        models[W.cur].visible = false; W.last = W.cur; W.cur = W.next; W.next = null; models[W.cur].visible = true; W.cool = 0; W.burst = 0; cyc = ejectN = 0;   // the old weapon's cooldown does not carry over
       }
     }
     if (W.reloadT > 0) { W.reloadT -= dt; if (W.reloadT <= 0) finishReload(); }
@@ -699,44 +763,93 @@ const weapons = (() => {
     if (firing && !busy && W.cool <= 0 && (d.auto || !W.held) && (!d.spin || W.spinT >= 1 || s.mag === 0)) {
       W.held = true; W.burst = 0;
       if (s.mag > 0) shoot(d, s);
-      else { audio.empty(); W.cool = 0.25; W.reload(); }
+      else { audio.dry(); SP[KR] += 0.012; W.cool = 0.25; W.reload(); }
     }
     if (W.burst > 0 && !busy && W.cool <= 0) {   // pistol burst in progress
       if (W.cur === 'pistol' && s.mag > 0) { shoot(d, s); W.cool = 0.075; W.burst--; } else W.burst = 0;
     }
-    W.meleeT = Math.max(0, W.meleeT - dt);
+    if (stopT > 0) stopT -= dt; else W.meleeT = Math.max(0, W.meleeT - dt);   // a blow that lands holds the blade for an instant
+    if (cutT > 0 && (cutT -= dt) <= 0 && d.melee) strike(d);
     if (s.mag === 0 && s.reserve > 0 && !busy && W.cool <= 0) W.reload();   // auto-reload on empty
     W.bloom = Math.max(0, W.bloom - dt * 0.05);
 
-    // View-model pose: hip/ADS blend, sway behind the mouse, walk bob, recoil, reload dip, switch drop, sprint tilt.
-    const t = W.ads, hs = Math.min(1, Math.hypot(p.vel.x, p.vel.z) / 5), bobK = (p.onGround ? hs : 0) * (1 - t * 0.85);
+    // View-model pose: hip/ADS blend, sway behind the mouse, walk bob, strafe tilt, landing dip, recoil springs, reload, switch drop, sprint tilt.
+    const t = W.ads, k = W.cur, hs = Math.min(1, Math.hypot(p.vel.x, p.vel.z) / 5), run = p.sprinting ? 1 : 0, bobK = (p.onGround ? hs : 0) * (1 - t * 0.85) * (1 + run * 0.5);
     swayX = lerp(swayX, clamp(-p.lookDX * 0.0012, -0.04, 0.04), Math.min(1, dt * 10));
     swayY = lerp(swayY, clamp(p.lookDY * 0.0012, -0.04, 0.04), Math.min(1, dt * 10));
-    kickZ = Math.max(0, kickZ - dt * 0.6); kickR = Math.max(0, kickR - dt * 2.6); pump = Math.max(0, pump - dt);
-    const rl = W.reloadT > 0 ? Math.sin(Math.PI * (1 - W.reloadT / W.reloadMax)) : 0;
+    tilt = lerp(tilt, clamp((p.vel.x * Math.cos(p.yaw) - p.vel.z * Math.sin(p.yaw)) / 5, -1.6, 1.6) * (1 - t * 0.7), Math.min(1, dt * 8));   // sideways speed: the weapon leans with the strafe
+    const f = FEEL[k] || FEEL.pistol;
+    if (p.landV) SP[DIP + 1] -= Math.min(1.1, p.landV * 0.09);   // touching down drives the weapon low, and it springs back
+    spring(KZ, f[4], f[5], dt); spring(KR, f[4], f[5], dt); spring(KY, f[4], f[5], dt); spring(KT, f[4], f[5], dt); spring(DIP, 120, 13, dt);
+
+    // Reload, by family. ry rx rz rp: the weapon drops, tips up, rolls, is tugged back. lh lz: the left hand drops, slides back. pz: pump travel. mo: magazine out.
+    const ph = W.reloadT > 0 ? 1 - W.reloadT / W.reloadMax : 0;
+    let ry = 0, rx = 0, rz = 0, rp = 0, lh = 0, lz = 0, pz = 0, mo = 0;
+    if (ph > 0) {
+      const hold = smooth(Math.min(1, ph / 0.12, (1 - ph) / 0.12));
+      if (k === 'shotgun') {           // rolled on its side, four shells thumbed in, then the pump is racked
+        const u = (ph - 0.14) / 0.62, feed = u > 0 && u < 1 ? Math.abs(Math.sin(Math.PI * 4 * u)) : 0;
+        ry = feed * 0.012 - hold * 0.05; rx = hold * 0.3; rz = hold * 0.7; lz = feed * 0.14; lh = hold * 0.15 * (1 - feed);
+        pz = hump(ph, 0.8, 0.96) * 0.11;
+        if (u > 0 && u < 1 && Math.floor(u * 4 + 0.5) > Math.floor((ph0 - 0.14) / 0.62 * 4 + 0.5)) audio.shell();
+        if (ph0 < 0.82 && ph >= 0.82) audio.rack();
+      } else if (k === 'launcher') {   // muzzle up, a round pushed in at the breech, snapped shut
+        ry = -hold * 0.1; rx = hold * 0.6 - hump(ph, 0.8, 0.95) * 0.18; rz = hold * 0.3; lz = hump(ph, 0.22, 0.72) * 0.22;
+        if (ph0 < 0.5 && ph >= 0.5) audio.shell();
+        if (ph0 < 0.84 && ph >= 0.84) audio.rack();
+      } else {                         // magazine out, a fresh one brought up and slapped home; the rifle line then works its bolt
+        mo = lh = ph < 0.1 || ph > 0.55 ? 0 : ph < 0.24 ? ((ph - 0.1) / 0.14) ** 2 : ph < 0.38 ? 1 : 1 - smooth((ph - 0.38) / 0.17);
+        ry = hump(ph, 0.52, 0.64) * 0.02 - hold * 0.09; rx = hold * 0.42; rz = hold * 0.5;
+        if (k === 'rifle') {
+          const bolt = hump(ph, 0.68, 0.94);
+          rz -= bolt * 0.25; rp = bolt * 0.04;
+          if (ph0 < 0.55 && ph >= 0.55) audio.shell();
+          if (ph0 < 0.72 && ph >= 0.72) audio.rack();
+        } else rp = hump(ph, 0.8, 0.95) * 0.035;
+      }
+    }
+    ph0 = ph;
+    // The action after a shot: the pump is racked or the bolt is worked, and that is when the empty case leaves.
+    let act = 0;
+    if (cyc > 0) {
+      const q0 = 1 - cyc / cycMax;
+      cyc = Math.max(0, cyc - dt);
+      const q = 1 - cyc / cycMax;
+      if (q0 < 0.3 && q >= 0.3) { audio.rack(); for (; ejectN > 0; ejectN--) eject(); }
+      act = hump(q, 0.3, 1);
+      if (k === 'rifle') { rz += act * 0.2; rx += act * 0.08; rp += act * 0.03; ry -= act * 0.015; } else { pz += act * 0.11; rp += act * 0.012; }
+    }
     const sw = W.switchT > 0 ? Math.sin(Math.PI * (1 - W.switchT / 0.36)) : 0;
-    const run = p.sprinting ? 1 : 0;
     root.position.set(
-      lerp(d.hip[0], d.ads[0], t) + swayX + Math.cos(p.bob) * 0.012 * bobK - run * 0.05,
-      lerp(d.hip[1], d.ads[1], t) + swayY - Math.abs(Math.sin(p.bob)) * 0.014 * bobK - rl * 0.13 - sw * 0.3 - p.vel.y * 0.004 - run * 0.03,
-      lerp(d.hip[2], d.ads[2], t) + kickZ);
-    root.rotation.set(kickR * 0.5 + rl * 0.55 - sw * 0.9 - run * 0.25, swayX * 2 + run * 0.5, -swayX * 3 + rl * 0.35);
-    // Reload: the magazine drops out of the weapon, then a fresh one comes up.
-    const mg = models[W.cur].userData.mag;
+      lerp(d.hip[0], d.ads[0], t) + swayX + Math.cos(p.bob) * 0.014 * bobK - run * 0.05 - tilt * 0.008,
+      lerp(d.hip[1], d.ads[1], t) + swayY - Math.abs(Math.sin(p.bob)) * 0.016 * bobK + ry - sw * 0.3 - p.vel.y * 0.004 - run * 0.03 + SP[DIP] + SP[KR] * 0.05 + Math.sin(G.time * 1.7) * 0.0025 * (1 - hs) * (1 - t),
+      lerp(d.hip[2], d.ads[2], t) + SP[KZ] + rp);
+    root.rotation.set(SP[KR] + rx - sw * 0.9 - run * 0.25 + SP[DIP] * 1.4, swayX * 2 + run * 0.5 + SP[KY], -swayX * 3 + rz + SP[KT] - tilt * 0.07 + Math.cos(p.bob) * 0.01 * bobK);
+    const mg = models[k].userData.mag, hand = models[k].userData.lh;
     if (mg) {
       if (mg.userData.y === undefined) mg.userData.y = mg.position.y;
-      const ph = W.reloadT > 0 ? 1 - W.reloadT / W.reloadMax : 1;
-      mg.position.y = mg.userData.y - (ph < 0.15 || ph > 0.75 ? 0 : ph < 0.45 ? (ph - 0.15) / 0.3 : 1 - (ph - 0.45) / 0.3) * 0.32;
+      mg.position.y = mg.userData.y - mo * 0.32;
     }
-    const ml = W.meleeT > 0 ? Math.sin(Math.PI * (1 - W.meleeT / (d.melee ? Math.min(0.5, 60 / d.rpm) : 0.55))) : 0;   // shove: the weapon punches forward and across
-    root.position.x -= ml * 0.12; root.position.z -= ml * 0.2; root.rotation.x -= ml * 0.3; root.rotation.z += ml * 0.7;
-    if (models.shotgun.userData.pump) models.shotgun.userData.pump.position.z = -0.3 + Math.sin(Math.PI * Math.min(1, pump * 2)) * 0.1;
+    if (hand) for (let i = 0; i < hand.length; i++) { hand[i].position.y = hand[i].userData.py - lh * 0.3; hand[i].position.z = hand[i].userData.pz + lz + pz; }
+    if (models.shotgun.userData.pump) models.shotgun.userData.pump.position.z = pz - 0.3;
+    if (W.meleeT > 0) {
+      const q = 1 - W.meleeT / swingMax, o = root.position, r = root.rotation;
+      if (sweep) {
+        // A blade: drawn back (a falls to -1), cut through (rises to +1), then a slow follow-through home. The knife line slashes across, the axe line chops down.
+        const a = q < 0.2 ? -Math.sin(q * 7.854) : q < 0.42 ? -Math.cos((q - 0.2) * 14.28) : 1 - smooth((q - 0.42) / 0.58), w = Math.max(0, -a), c = Math.max(0, a);
+        if (k === 'axe') { o.x -= c * 0.06; o.y += w * 0.1 - c * 0.14; o.z += w * 0.08 - c * 0.22; r.x += w * 0.9 - c * 0.95; r.z += c * 0.25 - w * 0.15; }
+        else { o.x += w * 0.09 - c * 0.24; o.y += w * 0.03 - c * 0.05; o.z += w * 0.05 - c * 0.16; r.x -= c * 0.2; r.y += c * 0.9 - w * 0.5; r.z += c * 0.7 - w * 0.4; }
+      } else {   // shove: the weapon punches forward and across
+        const ml = Math.sin(Math.PI * q);
+        o.x -= ml * 0.12; o.z -= ml * 0.2; r.x -= ml * 0.3; r.z += ml * 0.7;
+      }
+    }
 
     flashT -= dt;
     flash.visible = flashT > 0;
     flash.position.set(0, 0.03, d.muzzle - 0.08);
     models[W.cur].visible = !(d.scope && t > 0.9);   // the scope overlay replaces the rifle model
-    hemi.intensity = p.lightOn ? 3.2 : 1.6;
+    hemi.intensity = (p.lightOn ? 3.2 : 1.6) + (flashT > 0 ? 3 : 0);   // the flash lights the weapon and the hands too
   };
 
   return W;

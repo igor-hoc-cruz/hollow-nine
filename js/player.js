@@ -7,6 +7,8 @@ const player = {
   hp: 100, maxHp: 100, armor: 0, maxArmor: 100,
   crouch: 0, eyeH: 1.65, onGround: true, sprinting: false, dead: false,
   bob: 0, lookDX: 0, lookDY: 0, roll: 0,
+  punchP: 0, punchR: 0, punchPv: 0, punchRv: 0,   // a jolt to the view that springs back: pitch, roll and their speeds
+  landV: 0,                                       // how hard the ground was hit, for the one step it happens in
   lightOn: true, battery: 100, spot: null,
 
   reset() {
@@ -16,20 +18,25 @@ const player = {
       yaw: 0, pitch: 0, recoilP: 0, recoilY: 0, hp: 100, maxHp: 100, armor: 0, maxArmor: 100,
       slideT: 0, slideCd: 0, slideN: 0, cWas: false,
       crouch: 0, eyeH: 1.65, onGround: true, sprinting: false, dead: false, bob: 0, roll: 0, lightOn: true, battery: 100,
+      punchP: 0, punchR: 0, punchPv: 0, punchRv: 0, landV: 0,
     });
   },
 
   eye() { return [this.pos.x, this.pos.y + this.eyeH, this.pos.z]; },
 
-  // Forward, right and up of the view (recoil included), each as [x, y, z].
+  // Forward, right and up of the view (recoil and jolts included, so a shot goes where the crosshair is), each as [x, y, z].
   basis() {
-    const y = this.yaw + this.recoilY, p = this.pitch + this.recoilP;
+    const y = this.yaw + this.recoilY, p = this.pitch + this.recoilP + this.punchP;
     const cp = Math.cos(p), sp = Math.sin(p), sy = Math.sin(y), cy = Math.cos(y);
     return { f: [-sy * cp, sp, -cy * cp], r: [cy, 0, -sy], u: [sy * sp, cp, cy * sp] };
   },
 
+  // Jolt the view, and it springs back: p pitches it (up is positive; the aim goes with it), r rolls it (left is positive). 1 is about two degrees at the peak.
+  punch(p, r) { this.punchPv += p; this.punchRv += r; },
+
   update(dt) {
     const inp = G.input, k = inp.keys;
+    this.landV = 0;
     if (this.dead) {                       // fall over and stop
       this.eyeH = approach(this.eyeH, 0.3, dt * 2.2); this.roll = approach(this.roll, 0.9, dt * 1.6);
       this.vel.x *= 0.9; this.vel.z *= 0.9;
@@ -93,7 +100,8 @@ const player = {
     this.pos.x += this.vel.x * dt; this.pos.y += this.vel.y * dt; this.pos.z += this.vel.z * dt;
     const ground = level.resolve(this.pos, 0.4, height);
     if (this.pos.y <= ground) {
-      if (this.vel.y < -9) { audio.land(); G.shake = Math.max(G.shake, 0.2); }
+      if (this.vel.y < -3) { this.landV = -this.vel.y; this.punchPv -= Math.min(1.8, this.landV * 0.09); }   // the view nods and the weapon dips (weapons.js)
+      if (this.vel.y < -9) { audio.land(); G.shake = Math.max(G.shake, 0.2); } else if (this.vel.y < -5) audio.land(0.5);
       this.pos.y = ground; this.vel.y = 0; this.onGround = true;
     } else this.onGround = false;
     if (this.pos.y + height > level.ceil) { this.pos.y = level.ceil - height; this.vel.y = Math.min(0, this.vel.y); }
@@ -145,9 +153,11 @@ const player = {
   applyCamera(cam, dt) {
     G.shake = Math.max(0, G.shake - dt * 2.4);
     const s = G.shake * G.shake * 0.09, hs = Math.min(1, Math.hypot(this.vel.x, this.vel.z) / 5);
+    this.punchPv += (-180 * this.punchP - 16 * this.punchPv) * dt; this.punchP += this.punchPv * dt;
+    this.punchRv += (-180 * this.punchR - 16 * this.punchRv) * dt; this.punchR += this.punchRv * dt;
     const bobY = this.onGround ? Math.sin(this.bob * 2) * 0.035 * hs : 0;
     cam.position.set(this.pos.x + rand(-s, s), this.pos.y + this.eyeH + bobY + rand(-s, s), this.pos.z + rand(-s, s));
-    cam.rotation.set(this.pitch + this.recoilP + rand(-s, s) * 0.5, this.yaw + this.recoilY + rand(-s, s) * 0.5, this.roll, 'YXZ');
+    cam.rotation.set(this.pitch + this.recoilP + this.punchP + rand(-s, s) * 0.5, this.yaw + this.recoilY + rand(-s, s) * 0.5, this.roll + this.punchR, 'YXZ');
     // Flashlight flickers when the battery is nearly flat.
     const weak = this.battery < 15 && Math.sin(G.time * 40) * Math.sin(G.time * 13) > 0.2;
     this.spot.intensity = this.lightOn && !weak ? this.spot.userData.base : 0;

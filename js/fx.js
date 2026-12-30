@@ -2,7 +2,7 @@
 // Pooled visual effects: particles, decals, tracers, shell casings, flash lights and dust motes.
 
 const fx = (() => {
-  const NP = 520, ND = 110, NC = 28, NT = 44, NM = 160, NB = 700, NR = 1800;
+  const NP = 520, ND = 110, NC = 40, NT = 44, NM = 160, NB = 700, NR = 1800;
   const dummy = new THREE.Object3D(), col = new THREE.Color(), Z = new THREE.Vector3(0, 0, 1), nv = new THREE.Vector3();
   const P = [], C = [], T = [], lights = {};
   let parts, decals, casings, motes, rain, pools, pNext = 0, dNext = 0, cNext = 0, tNext = 0, bNext = 0;
@@ -58,7 +58,7 @@ const fx = (() => {
       // Blood pools get their own large pool of decals, so the floor keeps the record of a long fight.
       pools = instanced(scene, new THREE.PlaneGeometry(1, 1),
         new THREE.MeshBasicMaterial({ map: decals.material.map, color: 0x4a0606, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), NB);
-      casings = instanced(scene, new THREE.BoxGeometry(0.02, 0.02, 0.05), new THREE.MeshStandardMaterial({ color: 0xc9a227, metalness: 0.8, roughness: 0.35 }), NC);
+      casings = instanced(scene, new THREE.BoxGeometry(0.02, 0.02, 0.05), new THREE.MeshStandardMaterial({ metalness: 0.8, roughness: 0.35 }), NC);   // each case carries its own colour
       for (let i = 0; i < NC; i++) C.push({ life: 0 });
       for (let i = 0; i < NT; i++) {
         const m = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 1),
@@ -114,6 +114,7 @@ const fx = (() => {
     },
 
     decal(x, y, z, nx, ny, nz, size, color) {
+      if (level.wet && level.wet(x, z)) return;   // nothing scorches the water
       dummy.position.set(x + nx * 0.012, y + ny * 0.012, z + nz * 0.012);
       dummy.quaternion.setFromUnitVectors(Z, nv.set(nx, ny, nz));
       dummy.rotateZ(Math.random() * 6.283);
@@ -145,9 +146,11 @@ const fx = (() => {
       t.mesh.visible = true; t.life = 0.08;
     },
 
-    casing(x, y, z, vx, vy, vz) {
-      const c = C[cNext]; cNext = (cNext + 1) % NC;
-      Object.assign(c, { x, y, z, vx, vy, vz, life: 4, spin: rand(8, 20), rot: 0 });
+    // size: 1 is a pistol case. color: brass unless told otherwise. The oldest of the NC cases is reused; nothing is created per shot.
+    casing(x, y, z, vx, vy, vz, size, color) {
+      const i = cNext, c = C[i]; cNext = (cNext + 1) % NC;
+      c.x = x; c.y = y; c.z = z; c.vx = vx; c.vy = vy; c.vz = vz; c.life = 4; c.spin = rand(8, 20); c.rot = 0; c.size = size || 1;
+      casings.setColorAt(i, col.set(color === undefined ? 0xc9a227 : color)); casings.instanceColor.needsUpdate = true;
     },
 
     flash(kind, pos, color, intensity, life) {
@@ -192,7 +195,7 @@ const fx = (() => {
           c.vy -= 16 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.rot += c.spin * dt;
           if (c.y <= 0.012) { c.y = 0.012; c.vy = Math.abs(c.vy) > 1 ? -c.vy * 0.35 : 0; c.vx *= 0.5; c.vz *= 0.5; c.spin *= 0.4; }
         }
-        dummy.position.set(c.x, c.y, c.z); dummy.rotation.set(c.rot, c.rot * 0.7, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+        dummy.position.set(c.x, c.y, c.z); dummy.rotation.set(c.rot, c.rot * 0.7, 0); dummy.scale.setScalar(c.size); dummy.updateMatrix();
         casings.setMatrixAt(i, dummy.matrix);
       }
       if (moved) casings.instanceMatrix.needsUpdate = true;

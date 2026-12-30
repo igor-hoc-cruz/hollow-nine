@@ -27,7 +27,7 @@ const net = (() => {
     players: new Map(),                     // seat -> the other players: { seat, pos, t, vel, yaw, pitch, hp, dead, mesh }
     by: null,                               // host: the guest whose hits are being applied (the kill is theirs)
     env: false,                             // host: the blast being set off belongs to the horde, so it hurts everyone
-    MAPS: ['depot', 'city', 'forest', 'yard', 'depotOld'],   // co-op plays the horde maps
+    MAPS: ['depot', 'city', 'forest', 'yard', 'depotOld', 'harbour'],   // co-op plays the horde maps
   };
   const links = new Map();     // seat -> { seat, pc, ev, st, open, seen, hurt }
   const claims = new Map();    // guest: zombie id -> [id, damage, flags, dx, dz, stun, freeze], sent once a frame
@@ -270,7 +270,7 @@ const net = (() => {
   N.claim = (id, dmg, info, stun, freeze) => {
     let c = claims.get(id);
     if (!c) claims.set(id, c = [id, 0, 0, 0, 0, 0, 0]);
-    c[1] += dmg; c[2] |= (info.head ? 1 : 0) | (info.boom ? 2 : 0);
+    c[1] += dmg; c[2] |= (info.head ? 1 : 0) | (info.boom ? 2 : 0) | (info.leg ? 4 : 0);
     if (info.dx || info.dz) { c[3] = +(info.dx || 0).toFixed(2); c[4] = +(info.dz || 0).toFixed(2); }
     c[5] = Math.max(c[5], stun || 0); c[6] = Math.max(c[6], freeze || 0);
   };
@@ -284,6 +284,8 @@ const net = (() => {
     if (N.host) all(N.env ? Object.assign(m, { d: dmg, s: self }) : m); else send(links.get(1), m);
   };
   // Host: acid or fire left on the ground burns guests too.
+  // A ground warning (a boss's landing ring, a spore about to swell) for the guests to see too.
+  N.mark = (x, z, r, t, kind) => { if (N.host && N.running) all({ t: 'mk', x: +x.toFixed(1), z: +z.toFixed(1), r, tt: t, k: kind }); };
   N.pool = q => { if (N.host && N.running) all({ t: 'pool', x: +q.x.toFixed(1), z: +q.z.toFixed(1), f: q.fire ? 1 : 0 }); };
 
   // A downed player watches through a living one's eyes. Returns false when nobody is left to watch.
@@ -348,6 +350,8 @@ const net = (() => {
       weapons.blast(x, y, z, R);
       const pc = [p.pos.x, p.pos.y + 0.9, p.pos.z], pd = Math.hypot(pc[0] - x, pc[1] - y, pc[2] - z);
       if (dmg && pd < R && level.los([x, Math.max(y, 0.5), z], pc)) p.damage(dmg * 0.45 * num(m.s, 0, 1) * (1 - pd / R), { x, z });
+    } else if (m.t === 'mk') {
+      enemies.warn(num(m.x, 0, 650), num(m.z, 0, 650), num(m.r, 0.5, 30), num(m.tt, 0.05, 10), num(m.k, 0, 2) | 0);
     } else if (m.t === 'pool') {
       if (enemies.pools.length < 70) enemies.pools.push({ x: num(m.x, 0, 650), z: num(m.z, 0, 650), t: 6, tick: 0, fire: !!m.f });
     } else if (m.t === 'pk' || m.t === 'drop') loot(m, 0);

@@ -7,7 +7,7 @@ const audio = (() => {
   // A horde can ask for hundreds of sounds in one frame; only a handful may start in any 50 ms window.
   function room() {
     if (ac.currentTime - winT > 0.05) { winT = ac.currentTime; winN = 0; }
-    return ++winN <= 6;
+    return ++winN <= 8;
   }
   // Recorded sounds from the asset pack: raw files wait in `raw` until there is an audio context to decode them.
   const raw = {}, bufs = {};
@@ -171,11 +171,29 @@ const audio = (() => {
     },
     slide() { noise({ filter: 'bandpass', f0: 1400, f1: 300, q: 0.8, dur: 0.7, gain: 0.3, att: 0.03 }); },
     setVolume(v) { if (master) master.gain.value = v; },
-    shot(kind) { SHOTS[kind](); },
+    // tier: a line's second and third weapons add a low thump (not the machine-gun line: too many a second).
+    shot(kind, tier) { SHOTS[kind](); if (tier > 1 && kind !== 'smg') tone({ f0: 110 - tier * 15, f1: 32, dur: 0.1 + tier * 0.05, gain: 0.18 * tier }); },
     enemyShot(pos) { noise({ filter: 'bandpass', f0: 1300, f1: 500, dur: 0.11, gain: 0.5, pos }); tone({ f0: 170, f1: 60, dur: 0.08, gain: 0.25, pos }); },
     empty() { tone({ type: 'square', f0: 950, dur: 0.02, gain: 0.08 }); },
-    reload(total) {
+    // The hammer falling on nothing.
+    dry() { noise({ filter: 'highpass', f0: 3400, dur: 0.022, gain: 0.32 }); tone({ type: 'square', f0: 190, f1: 120, dur: 0.035, gain: 0.14 }); },
+    // Low magazine: f is what is left of it, 0.2 down to 0. Each shot ticks higher as it empties; the last round rings.
+    low(f) {
+      if (f > 0) tone({ type: 'square', f0: 1500 - f * 3000, dur: 0.02, gain: 0.05, delay: 0.03 });
+      else tone({ type: 'triangle', f0: 640, f1: 400, dur: 0.14, gain: 0.16, delay: 0.03 });
+    },
+    // One shell or magazine pushed home; a pump or bolt drawn back and shut.
+    shell() { noise({ filter: 'bandpass', f0: 1500, q: 2, dur: 0.035, gain: 0.26 }); tone({ type: 'square', f0: 300, f1: 210, dur: 0.03, gain: 0.07 }); },
+    rack() {
+      noise({ filter: 'bandpass', f0: 1100, f1: 700, q: 1.5, dur: 0.06, gain: 0.34 });
+      noise({ filter: 'bandpass', f0: 1700, f1: 1000, q: 1.5, dur: 0.05, gain: 0.34, delay: 0.11 });
+    },
+    // A blade through the air, before it lands.
+    swing(heavy) { noise({ filter: 'bandpass', f0: heavy ? 300 : 700, f1: heavy ? 1300 : 2800, q: 1.4, dur: heavy ? 0.24 : 0.15, gain: heavy ? 0.3 : 0.22, att: 0.04 }); },
+    // bare: only the first click; the rest is cued by the reload motion (shells, bolts, breeches).
+    reload(total, bare) {
       noise({ filter: 'highpass', f0: 2600, dur: 0.04, gain: 0.22 });
+      if (bare) return;
       noise({ filter: 'highpass', f0: 1800, dur: 0.05, gain: 0.25, delay: total * 0.55 });
       tone({ type: 'square', f0: 420, f1: 300, dur: 0.04, gain: 0.08, delay: total * 0.85 });
     },
@@ -186,13 +204,14 @@ const audio = (() => {
       if (!sample(name, loud ? 0.5 : 0.28, null, rand(0.9, 1.1))) noise({ f0: 320, f1: 110, dur: 0.08, gain: loud ? 0.2 : 0.11 });
     },
     wood(pos) { if (!sample('impactWood_medium_000', 0.7, pos, rand(0.8, 1.1))) noise({ f0: 500, f1: 150, dur: 0.12, gain: 0.35, pos }); },
-    land() { noise({ f0: 260, f1: 70, dur: 0.16, gain: 0.3 }); },
+    land(k = 1) { noise({ f0: 260, f1: 70, dur: 0.16, gain: 0.3 * k }); },
     hurt() { tone({ type: 'sawtooth', f0: 170, f1: 80, dur: 0.22, gain: 0.22 }); noise({ f0: 900, f1: 200, dur: 0.12, gain: 0.25 }); },
     pickup() { tone({ f0: 660, dur: 0.08, gain: 0.14 }); tone({ f0: 990, dur: 0.14, gain: 0.14, delay: 0.07 }); },
     hit(kill, head) {
+      // A kill is confirmed by a dry double tick, higher for a headshot. It goes first, so the limiter never drops it.
+      if (kill) { tone({ type: 'square', f0: head ? 2300 : 1700, dur: 0.025, gain: 0.08 }); tone({ type: 'triangle', f0: head ? 1250 : 880, f1: head ? 700 : 440, dur: 0.12, gain: 0.14, delay: 0.035 }); }
       sample('impactSoft_medium_00' + (Math.random() < 0.5 ? 0 : 1), 0.35, null, rand(0.85, 1.2));   // the bullet landing
-      tone({ type: 'triangle', f0: head ? 1900 : 1300, dur: 0.035, gain: 0.1 });
-      if (kill) tone({ type: 'triangle', f0: 880, f1: 440, dur: 0.14, gain: 0.14, delay: 0.03 });
+      if (!kill) tone({ type: 'triangle', f0: head ? 1900 : 1300, dur: 0.035, gain: 0.1 });
     },
     flesh(pos) { noise({ f0: 700, f1: 160, dur: 0.09, gain: 0.3, pos }); },
     ricochet(pos) { tone({ type: 'triangle', f0: 2400 + Math.random() * 1500, f1: 900, dur: 0.09, gain: 0.05, pos }); },

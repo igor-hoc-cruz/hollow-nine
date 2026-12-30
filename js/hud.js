@@ -9,7 +9,7 @@ const hud = (() => {
   const style = (id, prop, v) => { const k = id + prop; if (cache.get(k) !== v) { cache.set(k, v); $(id).style.setProperty(prop, v); } };
   const cls = (id, name, on) => { const k = id + '.' + name; if (cache.get(k) !== on) { cache.set(k, on); $(id).classList.toggle(name, on); } };
   const S = 4;   // minimap pixels per tile
-  let base = null, mctx = null, bannerT = 0, flashA = 0, pend = 0, view = 0;
+  let base = null, mctx = null, bannerT = 0, flashA = 0, pend = 0, jolt = 0, view = 0;
 
   const H = {
     init() {
@@ -35,7 +35,7 @@ const hud = (() => {
       g.fillStyle = 'rgba(6,10,8,0.85)'; g.fillRect(0, 0, base.width, base.height);
       for (let z = 0; z < level.H; z++) for (let x = 0; x < level.W; x++) {
         const ch = level.MAP[z][x];
-        if (ch === '#') g.fillStyle = '#4a5a52'; else if (ch === 'T') g.fillStyle = '#21402a'; else if ('cCptdo'.includes(ch)) g.fillStyle = '#26302b'; else continue;
+        if (ch === '#') g.fillStyle = '#4a5a52'; else if (ch === 'T') g.fillStyle = '#21402a'; else if (ch === 'X') g.fillStyle = '#6a4a34'; else if (ch === 'w') g.fillStyle = '#0c2733'; else if ('cCptdo'.includes(ch)) g.fillStyle = '#26302b'; else continue;
         g.fillRect(x * S, z * S, S, S);
       }
     },
@@ -48,7 +48,10 @@ const hud = (() => {
     },
 
     // Hits are only noted here and shown once per frame: a shotgun into a horde can land dozens at once.
-    hit(kill, head) { pend = Math.max(pend, kill ? 3 : head ? 2 : 1); },
+    // 1 body, 2 head, 3 kill, 4 kill by a headshot: the strongest of the frame is the one shown.
+    hit(kill, head) { pend = Math.max(pend, kill ? (head ? 4 : 3) : head ? 2 : 1); },
+    // A blast close by: the whole HUD jumps, k from 0 to 1 (shown once per frame, like the hits).
+    punch(k) { jolt = Math.max(jolt, k); },
 
     // Red arc pointing at whatever hurt the player.
     damage(from) {
@@ -94,9 +97,15 @@ const hud = (() => {
         const el = $('hit');
         el.className = '';
         void el.offsetWidth;   // restart the CSS animation
-        el.className = 'on' + (pend === 3 ? ' kill' : pend === 2 ? ' head' : '');
-        audio.hit(pend === 3, pend === 2);
+        el.className = 'on' + (pend > 2 ? ' kill' : '') + (pend === 2 || pend === 4 ? ' head' : '');
+        audio.hit(pend > 2, pend === 2 || pend === 4);
         pend = 0;
+      }
+      if (jolt) {
+        const el = $('hud');
+        el.style.setProperty('--jolt', (1 + jolt * 0.03).toFixed(3));
+        el.classList.remove('jolt'); void el.offsetWidth; el.classList.add('jolt');
+        jolt = 0;
       }
       const p = player, w = weapons, d = w.DEFS[w.cur], s = w.inv[w.cur];
 
